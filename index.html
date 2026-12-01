@@ -452,7 +452,7 @@ function randomInfo() {
   }
   const rng = (f) => { const v = cases.map(f); return { min: Math.min(...v), max: Math.max(...v) }; };
   const shR = rng(c => c.shimin);
-  const shDisplayR = shOpts ? { min: 1, max: 2 } : shR; // 市民の枚数は公開しない（5人以下）
+  const shDisplayR = shR; // 市民は残り全部。内訳には実際の範囲だけ出す（正確な枚数は出ない）
   return { n, slots, mustKeys: must, randKeys: rk, cases, wolfR: rng(c => c.wolf), pickR: rng(c => c.picks), shR, shDisplayR,
            ok: n >= 3 && cases.every(c => c.valid) };
 }
@@ -473,7 +473,7 @@ function breakdownHTML() {
     const ri = randomInfo();
     const mustNames = ri.mustKeys.map(k => `${ROLES[k].icon}${ROLES[k].name}`).join("・");
     const randNames = ri.randKeys.map(k => `${ROLES[k].icon}${ROLES[k].name}`).join("・");
-    let txt = `🧑市民 ${rangeText(ri.shDisplayR)} ／ 🐺人狼 ${rangeText(ri.wolfR)}`;
+    let txt = `🧑市民 残り全部（${rangeText(ri.shDisplayR)}） ／ 🐺人狼 ${rangeText(ri.wolfR)}`;
     if (mustNames) txt += ` ／ 必ず（${mustNames}）各1枚`;
     if (randNames) txt += ` ／ 候補（${randNames}）から ${rangeText(ri.pickR)}`;
     return `<p class="text-xs text-slate-500 mb-2">🃏 内訳（全${ri.slots}枚）：${txt}</p>`;
@@ -489,11 +489,11 @@ function poolRowHTML(k, host) {
   return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg(k, "w-6 h-6 rounded-md inline-block align-[-5px]")} ${r.name} <span class="text-xs text-slate-400">${r.team}</span></span>${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${r.job}</div></div>`;
 }
 function shiminRandRowHTML(s, host, n) {
-  const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span></span>`;
+  const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span> <span class="text-xs text-slate-500">（残り枚数）</span></span>`;
   if (n > 5) return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">残り全部（最低1枚）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div></div>`;
   const btns = host ? `<span class="flex gap-1">${[["1","1枚"],["2","2枚"],["rand","ランダム（1〜2）"]].map(([v,label])=>`<button data-shiminrand="${v}" class="rounded-full border-2 px-2 h-8 font-bold text-xs ${(s.shiminRand||"rand")===v?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300 text-slate-400"}">${label}</button>`).join("")}</span>`
-                    : `<span class="text-sm font-black">1〜2枚（ヒミツ）</span>`;
-  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">市民の枚数は選べるよ（実際の枚数は内訳にも出ないよ）</div></div>`;
+                    : `<span class="text-sm font-black">${{ "1": "最低1枚", "2": "最低2枚", "rand": "最低1〜2枚" }[s.shiminRand || "rand"]}</span>`;
+  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">市民は残りの枚数になるよ。ボタンは最低入る枚数で、候補が少ないと3枚以上になることもあるよ（正確な枚数は内訳にも出ないよ）</div></div>`;
 }
 function lobbyPanelHTML() {
   const s = roomData.settings, d = deckInfo(), host = isHost();
