@@ -129,7 +129,7 @@ const ROLE_IMGS = {
 function roleImg(key, cls) { return ROLE_IMGS[key] ? `<img src="${ROLE_IMGS[key]}" alt="${ROLES[key].name}" class="${cls}">` : ROLES[key].icon; }
 
 const ROLE_KEYS = Object.keys(ROLES);
-const TEAM_WIN_TEXT = { citizen: "🎉 市民チームの勝ち！", wolf: "🐺 人狼チームの勝ち！", obake: "👻 おばけの単独勝利！", rapper: "🎤 ラッパーの単独勝利！" };
+const TEAM_WIN_TEXT = { citizen: "🎉 市民チームの勝ち！", wolf: "🐺 人狼チームの勝ち！", obake: "👻 おばけの単独勝利！", rapper: "🎤 ラッパーの単独勝利！", all: "🎉 全員の勝ち！" };
 
 function defaultSettings() {
   return {
@@ -628,7 +628,7 @@ function resultPanelHTML() {
   const nameOf = (id) => { const p = arr.find(x=>x.id===id); return p ? p.name : "？"; };
   const winKeys = r.winners || [r.winner];
   const pKey = (p) => !p.role ? null : p.role === "obake" ? "obake" : p.role === "rapper" ? "rapper" : (ROLES[p.role].team === "市民チーム" ? "citizen" : "wolf");
-  const winnerIds = new Set(arr.filter(p => winKeys.includes(pKey(p))).map(p => p.id));
+  const winnerIds = new Set(winKeys.includes("all") ? arr.map(p => p.id) : arr.filter(p => winKeys.includes(pKey(p))).map(p => p.id));
   const winnerNames = arr.filter(p => winnerIds.has(p.id)).map(p => esc(p.name)).join("、");
   const exiledIds = r.exiledIds || (r.exiledId ? [r.exiledId] : []);
   const order = [...arr.filter(p => !exiledIds.includes(p.id)), ...arr.filter(p => exiledIds.includes(p.id))];
@@ -897,8 +897,10 @@ function judgeGame(arr, s) {
   const condOtherExiled = exiled.length > 0 && !condWolfExiled && !condObakeExiled;
   let winners = [], notes = [];
   if (fullTie) {
-    if (condRapper) { winners = ["rapper"]; notes.push("単独勝利を優先したよ"); }
-    else { winners = ["citizen"]; if (condWitness) notes.push("全員1票ずつの特別ルールで、目撃者への投票より市民チームの勝ちを優先したよ"); }
+    const wolfSide = arr.some(p => p.role && ROLES[p.role].team === "人狼チーム");
+    if (!wolfSide) { winners = ["all"]; notes.push("人狼サイドが1人もいない平和村なので、全員勝利だよ"); }
+    else if (condRapper) { winners = ["rapper"]; notes.push("単独勝利を優先したよ"); }
+    else { winners = ["wolf"]; notes.push("追放できなかったので、人狼チームの勝ちだよ"); }
   } else if (condWitness && condWolfExiled) {
     winners = ["wolf"];
     notes.push("人狼の追放と、人狼から目撃者への投票が重なったので、人狼チームの勝ちを優先したよ");
