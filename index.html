@@ -166,7 +166,7 @@ function logMsg(text) {
   roomRef.child("log").push({ text, ts: firebase.database.ServerValue.TIMESTAMP });
 }
 function phaseName(ph) {
-  return { lobby: "待機中", choose: "役職えらび", dawn: "🌅 明け方", day: "☀️ 昼の議論", afternoon: "🌤️ 昼過ぎ", evening: "🌇 夕方の議論", vote: "🗳️ 投票", result: "結果" }[ph] || ph;
+  return { lobby: "待機中", choose: "役職えらび", dawn: "🌅 明け方", day: "☀️ 昼の議論", afternoon: "🌤️ 昼過ぎ", evening: "🌇 夕方の議論", vote: "🗳️ 投票", reveal: "🗳️ 投票結果", result: "結果" }[ph] || ph;
 }
 
 // ================= ロビー =================
@@ -333,6 +333,7 @@ function render() {
   else if (ph === "day" || ph === "evening") panel.innerHTML = discussPanelHTML(ph);
   else if (ph === "afternoon") panel.innerHTML = afternoonPanelHTML();
   else if (ph === "vote") panel.innerHTML = votePanelHTML();
+  else if (ph === "reveal") panel.innerHTML = revealPanelHTML();
   else if (ph === "result") panel.innerHTML = resultPanelHTML();
   bindPanel(ph);
   const guide = $("roleGuide");
@@ -575,6 +576,30 @@ function votePanelHTML() {
     <div class="grid grid-cols-2 gap-2">${arr.map(p=>`<button data-vote="${p.id}" class="border-2 border-rose-300 bg-rose-50 rounded-xl py-3 font-bold card-btn">${esc(p.name)}${p.id===myId?"（自分）":""}</button>`).join("")}</div></div>`;
 }
 
+// ---- 投票結果（追放者の発表） ----
+function revealPanelHTML() {
+  const r = roomData.result; if (!r) return `<div class="bg-white rounded-2xl shadow p-4">集計中…</div>`;
+  const arr = playersArr();
+  const nameOf = (id) => { const p = arr.find(x=>x.id===id); return p ? p.name : "？"; };
+  const counts = {};
+  arr.forEach(p => { if (p.vote) counts[p.vote] = (counts[p.vote] || 0) + 1; });
+  const exiledIds = r.exiledIds || (r.exiledId ? [r.exiledId] : []);
+  const votesHtml = arr.map(p => `<div class="text-sm border-b border-slate-100 py-1">${esc(p.name)} → <b>${esc(nameOf(p.vote))}</b></div>`).join("");
+  const countsHtml = arr.map(p => `<div class="text-sm border-b border-slate-100 py-1">${esc(p.name)}：<b>${counts[p.id] || 0}票</b></div>`).join("");
+  const exiledHtml = exiledIds.length
+    ? `<p class="text-xl font-black text-center text-rose-600">🚪 追放されるのは…<br>${exiledIds.map(id => esc(nameOf(id)) + " さん").join("、")}</p>`
+    : `<p class="text-xl font-black text-center text-emerald-600">🚪 追放者なし<br><span class="text-sm">（全員に1票ずつ入ったよ）</span></p>`;
+  return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
+    <p class="font-black text-lg mb-2">🗳️ 投票結果</p>
+    ${votesHtml}
+    <p class="font-bold text-sm text-slate-500 mt-3">得票数</p>
+    ${countsHtml}
+    <div class="mt-4 mb-3">${exiledHtml}</div>
+    <p class="text-sm text-center text-slate-500">このあと最終結果だよ…</p>
+    ${isHost() ? `<button id="btnForceNext" class="w-full mt-3 bg-indigo-600 text-white font-bold rounded-xl py-2 card-btn">ホスト：最終結果へ進める</button>` : ""}
+  </div>`;
+}
+
 // ---- 結果 ----
 function resultPanelHTML() {
   const r = roomData.result; if (!r) return `<div class="bg-white rounded-2xl shadow p-4">集計中…</div>`;
@@ -590,8 +615,8 @@ function resultPanelHTML() {
     <p class="text-2xl font-black text-center mb-1">${winKeys.map(w => TEAM_WIN_TEXT[w] || w).join(" ＆ ")}</p>
     ${winnerNames ? `<p class="text-lg font-black text-center text-amber-600 mb-1">👑 勝者：${winnerNames}</p>` : ""}
     <p class="text-sm text-center text-slate-600 mb-3">${esc(r.reason)}</p>
-    <p class="font-bold text-sm text-slate-500">投票の内訳</p>${votesHtml}
-    <p class="font-bold text-sm text-slate-500 mt-3">みんなの正体</p>${rolesHtml}
+    <p class="font-bold text-sm text-slate-500">みんなの正体</p>${rolesHtml}
+    <p class="font-bold text-sm text-slate-500 mt-3">投票の内訳</p>${votesHtml}
     ${isHost() ? `<button id="btnAgain" class="w-full mt-4 bg-indigo-600 text-white font-black rounded-xl py-3 card-btn">🔁 設定に戻ってもう1ゲーム</button>` : `<p class="text-center text-slate-500 font-bold mt-4">ホストが次のゲームを始めるのを待ってるよ</p>`}
   </div>`;
 }
@@ -785,9 +810,10 @@ async function hostAdvance(force = false) {
   }
   else if (ph === "evening" && (force || all(p => p.ready))) next = "vote";
   else if (ph === "vote" && all(p => p.vote)) { computeResult(arr); return; }
+  else if (ph === "reveal" && (force || elapsed >= 6000)) next = "result";
   if (!next) {
-    if (!force && (ph === "dawn" || ph === "afternoon")) {
-      const target = ph === "dawn" ? dawnMs : ((roomData.aftStep || 1) === 1 ? policeMs : aftTotalMs);
+    if (!force && (ph === "dawn" || ph === "afternoon" || ph === "reveal")) {
+      const target = ph === "reveal" ? 6000 : ph === "dawn" ? dawnMs : ((roomData.aftStep || 1) === 1 ? policeMs : aftTotalMs);
       const wait = target - elapsed;
       if (wait > 0 && !advTimer) advTimer = setTimeout(() => { advTimer = null; hostAdvance(); }, wait + 200);
     }
@@ -808,6 +834,7 @@ async function hostAdvance(force = false) {
     }
     if (next === "evening") { arr.forEach(p => { updates[`players/${p.id}/ready`] = false; }); logMsg("🎧 DJが動いたかも？"); logMsg("🌇 夕方の議論スタート（1分）"); }
     if (next === "vote") logMsg("🗳️ 投票スタート！");
+    if (next === "result" && roomData.result) logMsg("🏁 結果発表！ " + roomData.result.reason);
     await roomRef.update(updates);
   } finally { advancing = false; }
 }
@@ -817,7 +844,7 @@ function judgeGame(arr, s) {
   arr.forEach(p => { if (p.vote) counts[p.vote] = (counts[p.vote] || 0) + 1; });
   const max = Math.max(0, ...Object.values(counts));
   let exiledIds = Object.keys(counts).filter(id => counts[id] === max && max > 0);
-  const fullTie = arr.length > 0 && exiledIds.length === arr.length;
+  const fullTie = arr.length > 0 && arr.every(p => counts[p.id] === 1);
   if (fullTie) exiledIds = [];
   const exiled = arr.filter(p => exiledIds.includes(p.id));
   const byRole = (r) => arr.find(p => p.role === r);
@@ -863,9 +890,9 @@ async function computeResult(arr) {
   advancing = true;
   try {
     const j = judgeGame(arr, roomData.settings);
-    await roomRef.update({ phase: "result", phaseStartedAt: Date.now(),
+    await roomRef.update({ phase: "reveal", phaseStartedAt: Date.now(),
       result: { winners: j.winners, winner: j.winners[0], reason: j.reason, exiledIds: j.exiledIds, exiledId: j.exiledIds[0] || null } });
-    logMsg("🏁 結果発表！ " + j.reason);
+    logMsg("🗳️ 投票結果発表！");
   } finally { advancing = false; }
 }
 </script>
