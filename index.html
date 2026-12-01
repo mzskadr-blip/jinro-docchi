@@ -132,7 +132,7 @@ function defaultSettings() {
     preset: "normal",
     mode: "normal",
     wolfMode: "random",
-    pool: { uragiri: true, gang: true, uranai: true, keisatsu: true, dj: true, mokugeki: true, obake: true, rapper: true },
+    pool: { uragiri: "random", gang: "random", uranai: "random", keisatsu: "random", dj: "random", mokugeki: "random", obake: "random", rapper: "random" },
     counts: { wolf: 1, uragiri: 1, gang: 0, uranai: 1, keisatsu: 1, dj: 1, mokugeki: 0, obake: 1, rapper: 0 },
     rapperWin: true, witnessTrap: true, gangTrap: true,
     daySec: 180, eveningSec: 60, voteSec: 60
@@ -340,7 +340,7 @@ function roleGuideHTML() {
     <p class="font-black mb-1">🎭 役職の説明</p>
     <p class="text-xs text-slate-500 mb-2">このゲームに出てくる役職だけ表示してるよ</p>
     <div class="space-y-2">${keys.map(k => {
-      const mine = m && m.role === k;
+      const mine = m && (m.shownRole || m.role) === k;
       return `<div class="${mine ? "ring-2 ring-indigo-500 rounded-xl" : ""}">${roleGuideRowHTML(k)}${mine ? `<div class="text-xs font-black text-indigo-600 mt-0.5 ml-1">⭐ あなたの役職</div>` : ""}</div>`;
     }).join("")}</div></div>`;
 }
@@ -368,23 +368,38 @@ $("roleGuideTop").innerHTML = ROLE_KEYS.map(roleGuideRowHTML).join("");
 
 // ---- ロビー（設定） ----
 const POOL_KEYS = ["uragiri","gang","uranai","keisatsu","dj","mokugeki","obake","rapper"];
-function poolKeys() {
-  const s = roomData.settings, pool = s.pool || {};
-  return POOL_KEYS.filter(k => pool[k] !== false);
+function poolState(k) {
+  const s = roomData.settings, v = s.pool ? s.pool[k] : undefined;
+  if (v === "must") return "must";
+  if (v === false || v === "out") return "out";
+  return "random";
+}
+function poolKeys() { return POOL_KEYS.filter(k => poolState(k) !== "out"); }
+function mustKeys() { return POOL_KEYS.filter(k => poolState(k) === "must"); }
+function randKeys() { return POOL_KEYS.filter(k => poolState(k) === "random"); }
+function shiminOptions() {
+  if (playersArr().length > 5) return null; // 6人以上は残り全部が市民
+  const v = roomData.settings.shiminRand || "rand";
+  return v === "1" ? [1] : v === "2" ? [2] : [1, 2];
 }
 function wolfOptions() {
   const wm = roomData.settings.wolfMode || "random";
   return wm === "1" ? [1] : wm === "2" ? [2] : [1, 2];
 }
 function randomInfo() {
-  const n = playersArr().length, slots = n * 2, pk = poolKeys();
-  const cases = wolfOptions().map(w => {
-    const spMax = slots - w - 1; // 市民を最低1枚残す
-    const specials = Math.max(0, Math.min(pk.length, spMax));
-    return { wolf: w, specials, shimin: slots - w - specials, valid: spMax >= 0 };
-  });
+  const n = playersArr().length, slots = n * 2;
+  const must = mustKeys(), rk = randKeys(), shOpts = shiminOptions();
+  const cases = [];
+  for (const w of wolfOptions()) for (const sh of (shOpts || [null])) {
+    const need = sh === null ? 1 : sh; // 市民の最低（または指定）枚数
+    const picks = Math.max(0, Math.min(rk.length, slots - w - must.length - need));
+    const shimin = slots - w - must.length - picks;
+    cases.push({ wolf: w, picks, shimin, valid: slots - w - must.length - need >= 0 });
+  }
   const rng = (f) => { const v = cases.map(f); return { min: Math.min(...v), max: Math.max(...v) }; };
-  return { n, slots, poolKeys: pk, cases, wolfR: rng(c => c.wolf), spR: rng(c => c.specials), shR: rng(c => c.shimin),
+  const shR = rng(c => c.shimin);
+  const shDisplayR = shOpts ? { min: 1, max: 2 } : shR; // 市民の枚数は公開しない（5人以下）
+  return { n, slots, mustKeys: must, randKeys: rk, cases, wolfR: rng(c => c.wolf), pickR: rng(c => c.picks), shR, shDisplayR,
            ok: n >= 3 && cases.every(c => c.valid) };
 }
 function deckInfo() {
@@ -402,12 +417,29 @@ function breakdownHTML() {
   const s = roomData.settings, d = deckInfo();
   if ((s.mode || "normal") === "random") {
     const ri = randomInfo();
-    const poolNames = ri.poolKeys.map(k => `${ROLES[k].icon}${ROLES[k].name}`).join("・") || "なし";
-    return `<p class="text-xs text-slate-500 mb-2">🃏 内訳（全${ri.slots}枚）：🧑市民 ${rangeText(ri.shR)} ／ 🐺人狼 ${rangeText(ri.wolfR)} ／ 候補（${poolNames}）から ${rangeText(ri.spR)}</p>`;
+    const mustNames = ri.mustKeys.map(k => `${ROLES[k].icon}${ROLES[k].name}`).join("・");
+    const randNames = ri.randKeys.map(k => `${ROLES[k].icon}${ROLES[k].name}`).join("・");
+    let txt = `🧑市民 ${rangeText(ri.shDisplayR)} ／ 🐺人狼 ${rangeText(ri.wolfR)}`;
+    if (mustNames) txt += ` ／ 必ず（${mustNames}）各1枚`;
+    if (randNames) txt += ` ／ 候補（${randNames}）から ${rangeText(ri.pickR)}`;
+    return `<p class="text-xs text-slate-500 mb-2">🃏 内訳（全${ri.slots}枚）：${txt}</p>`;
   }
   const parts = ROLE_KEYS.filter(k => ((k === "shimin" ? d.shimin : (s.counts[k] || 0)) > 0))
     .map(k => `${ROLES[k].icon}${ROLES[k].name} ${k === "shimin" ? d.shimin : s.counts[k]}枚`);
   return `<p class="text-xs text-slate-500 mb-2">🃏 内訳（全${d.n * 2}枚）：${parts.join(" ／ ")}</p>`;
+}
+function poolRowHTML(k, host) {
+  const r = ROLES[k], st = poolState(k);
+  const btns = host ? `<span class="flex gap-1">${[["must","必ず"],["random","ランダム"],["out","入れない"]].map(([v,label])=>`<button data-poolset="${k}:${v}" class="rounded-full border-2 px-2 h-8 font-bold text-xs ${st===v?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300 text-slate-400"}">${label}</button>`).join("")}</span>`
+                    : `<span class="font-black">${{must:"必ず入る",random:"ランダム",out:"入れない"}[st]}</span>`;
+  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg(k, "w-6 h-6 rounded-md inline-block align-[-5px]")} ${r.name} <span class="text-xs text-slate-400">${r.team}</span></span>${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${r.job}</div></div>`;
+}
+function shiminRandRowHTML(s, host, n) {
+  const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span></span>`;
+  if (n > 5) return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">残り全部（最低1枚）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div></div>`;
+  const btns = host ? `<span class="flex gap-1">${[["1","1枚"],["2","2枚"],["rand","ランダム（1〜2）"]].map(([v,label])=>`<button data-shiminrand="${v}" class="rounded-full border-2 px-2 h-8 font-bold text-xs ${(s.shiminRand||"rand")===v?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300 text-slate-400"}">${label}</button>`).join("")}</span>`
+                    : `<span class="text-sm font-black">1〜2枚（ヒミツ）</span>`;
+  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">市民の枚数は選べるよ（実際の枚数は内訳にも出ないよ）</div></div>`;
 }
 function lobbyPanelHTML() {
   const s = roomData.settings, d = deckInfo(), host = isHost();
@@ -422,16 +454,15 @@ function lobbyPanelHTML() {
   const timeInput = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><span><input type="number" data-time="${key}" value="${Math.round(s[key]/60*10)/10}" min="0" step="0.5" ${host?"":"disabled"} class="w-20 border-2 border-slate-200 rounded-lg px-2 py-1 text-right"> 分</span></label>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
     <p class="font-black text-lg mb-1">⚙️ ゲーム設定 ${host ? "（ホストが変更できるよ）" : "（ホストが設定中…）"}</p>
-    <p class="text-sm text-slate-500 mb-2">参加者 ${d.n}人 ／ カード合計 ${d.n*2}枚（1人2枚）${(s.mode||"normal")==="random" ? "／ 🎲ランダムモード：人狼と市民は確定、残りは候補からランダム" : `／ 市民は自動で <b>${Math.max(d.shimin,0)}枚</b>`}</p>
+    <p class="text-sm text-slate-500 mb-2">参加者 ${d.n}人 ／ カード合計 ${d.n*2}枚（1人2枚）${(s.mode||"normal")==="random" ? "／ 🎲ランダムモード：人狼は確定、他の役職は「必ず／ランダム／入れない」" : `／ 市民は自動で <b>${Math.max(d.shimin,0)}枚</b>`}</p>
     ${host ? `<div class="flex gap-2 mb-2">${[["normal","いつもの"],["random","🎲 ランダム（完全カスタム）"]].map(([md,label])=>`<button data-mode="${md}" class="flex-1 rounded-xl border-2 py-2 font-bold ${(s.mode||"normal")===md?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300"}">${label}</button>`).join("")}</div>` : `<p class="text-sm font-bold mb-2">モード：${(s.mode||"normal")==="random"?"🎲 ランダム（完全カスタム）":"いつもの"}</p>`}
     ${(s.mode||"normal")==="random" ? `
     <div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">🐺 人狼の枚数</span>
     ${host ? `<span class="flex gap-1">${[["random","1〜2ランダム"],["1","1枚"],["2","2枚"]].map(([wm,label])=>`<button data-wolfmode="${wm}" class="rounded-full border-2 px-3 h-8 font-bold text-sm ${(s.wolfMode||"random")===wm?"bg-indigo-600 text-white border-indigo-600":"bg-white border-slate-300"}">${label}</button>`).join("")}</span>` : `<span class="font-black">${(s.wolfMode||"random")==="random"?"1〜2枚ランダム":(s.wolfMode)+"枚"}</span>`}</div>
     <div class="text-xs text-slate-500">人狼は確定で入るよ。枚数をランダムにも固定にもできるよ。</div></div>
-    <p class="text-sm font-bold mt-2 mb-1">🎲 候補に入れる役職（この中からランダムで選ばれるよ）</p>
-    ${POOL_KEYS.map(k => { const r = ROLES[k]; const on = !s.pool || s.pool[k] !== false;
-      return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg(k, "w-6 h-6 rounded-md inline-block align-[-5px]")} ${r.name} <span class="text-xs text-slate-400">${r.team}</span></span>${host ? `<button data-pool="${k}" class="rounded-full border-2 px-3 h-8 font-bold text-sm ${on?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300 text-slate-400"}">${on?"候補に入れる":"入れない"}</button>` : `<span class="font-black">${on?"候補":"―"}</span>`}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${r.job}</div></div>`; }).join("")}
-    <div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span></span><span class="text-sm font-black">残り全部（最低1枚）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div></div>`
+    <p class="text-sm font-bold mt-2 mb-1">🎲 役職の入り方（必ず入る／ランダムで入るかも／入れない）</p>
+    ${POOL_KEYS.map(k => poolRowHTML(k, host)).join("")}
+    ${shiminRandRowHTML(s, host, d.n)}`
     : `
     ${host ? `<div class="flex gap-2 mb-2">${["easy","normal","full"].map(p=>`<button data-preset="${p}" class="flex-1 rounded-xl border-2 py-2 font-bold ${s.preset===p?"bg-indigo-600 text-white border-indigo-600":"bg-white border-slate-300"}">${{easy:"かんたん",normal:"ふつう",full:"フル"}[p]}</button>`).join("")}</div>` : ""}
     ${ROLE_KEYS.filter(k=>k!=="shimin").map(countRow).join("")}
@@ -448,7 +479,7 @@ function lobbyPanelHTML() {
 function choosePanelHTML() {
   const m = me(); if (!m) return "";
   if (!m.cards) return `<div class="bg-white rounded-2xl shadow p-4">配布待ち…</div>`;
-  if (m.chosen) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black mb-2">あなたの役職はこれ！（他の人には内緒）</p>${roleCardHTML(m.chosen)}<p class="text-sm text-slate-500 mt-2">全員が選び終わるのを待ってるよ…</p></div>`;
+  if (m.chosen) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black mb-2">あなたの役職はこれ！（他の人には内緒）</p>${roleCardHTML(m.chosen)}<p class="text-sm text-slate-500 mt-2">場に置いたカード：${m.discard ? ROLES[m.discard].name : "？"}（これは他の人には見えないよ）<br>全員が選び終わるのを待ってるよ…</p></div>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg mb-1">どっちで勝負する？</p><p class="text-sm text-slate-500 mb-3">好きなほうを1枚選んでね。選ばなかったほうは場に置かれるよ。</p>
     <div class="grid grid-cols-2 gap-3">${m.cards.map((c)=>`<button data-choose="${c}" class="text-left card-btn">${roleCardHTML(c)}</button>`).join("")}</div></div>`;
 }
@@ -457,7 +488,7 @@ function choosePanelHTML() {
 function dawnPanelHTML() {
   const m = me(); if (!m || !m.role) return `<div class="bg-white rounded-2xl shadow p-4">…</div>`;
   const arr = playersArr();
-  let inner = `<p class="font-black mb-2">🌅 明け方 ／ あなたの役職：${ROLES[m.role].icon} ${ROLES[m.role].name}</p>`;
+  let inner = `<p class="font-black mb-2">🌅 明け方 ／ あなたの役職：${ROLES[m.shownRole || m.role].icon} ${ROLES[m.shownRole || m.role].name}（場：${ROLES[m.shownDiscard || m.discard].name}）</p>`;
   if (m.actionDone) inner += `<p class="text-sm text-slate-500">確認ずみ。みんなの確認を待ってるよ…</p>`;
   else if (m.role === "wolf") {
     const mates = arr.filter(p => p.role === "wolf" && p.id !== myId).map(p => esc(p.name));
@@ -483,7 +514,7 @@ function discussPanelHTML(ph) {
     <p class="font-black text-lg">${title}</p>
     <p class="text-sm text-slate-500 mb-1">ボイチャで話し合ってね。タイマーは警告だけ、自動では進まないよ。</p>
     ${breakdownHTML()}
-    <p class="text-sm mb-3">あなたの役職：<b>${m && m.role ? ROLES[m.role].icon + " " + ROLES[m.role].name : "？"}</b></p>
+    <p class="text-sm mb-3">あなたの役職：<b>${m && (m.shownRole || m.role) ? ROLES[m.shownRole || m.role].icon + " " + ROLES[m.shownRole || m.role].name + "（場：" + ROLES[m.shownDiscard || m.discard].name + "）" : "？"}</b></p>
     ${m && m.ready ? `<p class="font-bold text-emerald-600">✅ 話し終わり登録ずみ。みんなを待ってるよ…</p>`
       : `<button id="btnReady" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3 card-btn">話し終わった！</button>`}
     ${isHost() ? `<button id="btnForceNext" class="w-full mt-2 bg-white border-2 border-slate-300 text-slate-600 font-bold rounded-xl py-2 card-btn">ホスト：全員を待たずに次へ</button>` : ""}
@@ -494,7 +525,7 @@ function discussPanelHTML(ph) {
 function afternoonPanelHTML() {
   const m = me(); if (!m || !m.role) return `<div class="bg-white rounded-2xl shadow p-4">…</div>`;
   const arr = playersArr();
-  let inner = `<p class="font-black mb-2">🌤️ 昼過ぎ ／ あなたの役職：${ROLES[m.role].icon} ${ROLES[m.role].name}</p>`;
+  let inner = `<p class="font-black mb-2">🌤️ 昼過ぎ ／ あなたの役職：${ROLES[m.shownRole || m.role].icon} ${ROLES[m.shownRole || m.role].name}（場：${ROLES[m.shownDiscard || m.discard].name}）</p>`;
   const policePlayer = arr.find(p => p.role === "keisatsu");
   const policeDone = !policePlayer || !!policePlayer.actionDone;
   if (m.actionDone) {
@@ -504,8 +535,8 @@ function afternoonPanelHTML() {
     inner += `<p class="text-sm font-bold mb-2">調べたい人を選んでね。その人が「選ばなかった方（場のカード）」が見えるよ</p><div class="grid grid-cols-2 gap-2">${arr.filter(p=>p.id!==myId).map(p=>`<button data-police-target="${p.id}" class="border-2 border-blue-300 bg-blue-50 rounded-xl py-2 font-bold card-btn">${esc(p.name)}</button>`).join("")}</div>
       <p class="text-xs text-rose-600 mt-2 font-bold">⚠️ もし選ばなかった方がギャングのボスだったら、その場で人狼チームの勝ちになっちゃうよ</p>`;
   } else if (m.role === "dj") {
-    if (!policeDone) {
-      inner += `<p class="text-sm font-bold mb-2">DJは警察のあとだよ。警察の調査が終わるのを待ってね…</p>`;
+    if ((roomData.aftStep || 1) < 2) {
+      inner += `<p class="text-sm font-bold mb-2">DJは警察のあとだよ。警察の時間（30秒）が終わるのを待ってね…</p>`;
     } else {
       inner += `<p class="text-sm font-bold mb-2">役職を入れ替えたい人を選んでね（その人の役職が、選ばれなかったほうに変わるよ。本人も気づかない）</p>
       <div class="grid grid-cols-2 gap-2">${arr.filter(p=>p.id!==myId).map(p=>`<button data-dj="${p.id}" class="border-2 border-amber-300 bg-amber-50 rounded-xl py-2 font-bold card-btn">${esc(p.name)}</button>`).join("")}</div>
@@ -560,9 +591,12 @@ function bindPanel(ph) {
   panel.querySelectorAll("[data-wolfmode]").forEach(b => b.addEventListener("click", () => {
     roomRef.child("settings").update({ wolfMode: b.dataset.wolfmode });
   }));
-  panel.querySelectorAll("[data-pool]").forEach(b => b.addEventListener("click", () => {
-    const s = roomData.settings, cur = !s.pool || s.pool[b.dataset.pool] !== false;
-    roomRef.child("settings").update({ [`pool/${b.dataset.pool}`]: !cur });
+  panel.querySelectorAll("[data-poolset]").forEach(b => b.addEventListener("click", () => {
+    const [k, v] = b.dataset.poolset.split(":");
+    roomRef.child("settings").update({ [`pool/${k}`]: v });
+  }));
+  panel.querySelectorAll("[data-shiminrand]").forEach(b => b.addEventListener("click", () => {
+    roomRef.child("settings").update({ shiminRand: b.dataset.shiminrand });
   }));
   panel.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
     const counts = presetCounts(b.dataset.preset, playersArr().length);
@@ -587,7 +621,7 @@ function bindPanel(ph) {
   const force = $("btnForceNext"); if (force) force.addEventListener("click", () => hostAdvance(true));
   panel.querySelectorAll("[data-police-target]").forEach(b => b.addEventListener("click", () => policeAction(b.dataset.policeTarget)));
   panel.querySelectorAll("[data-dj]").forEach(b => b.addEventListener("click", () => djAction(b.dataset.dj)));
-  const djSkip = $("btnDjSkip"); if (djSkip) djSkip.addEventListener("click", () => { roomRef.child(`players/${myId}`).update({ actionDone: true }); logMsg("🎧 DJが動いたかも？"); });
+  const djSkip = $("btnDjSkip"); if (djSkip) djSkip.addEventListener("click", () => { roomRef.child(`players/${myId}`).update({ actionDone: true }); });
   const aftOk = $("btnAftOk"); if (aftOk) aftOk.addEventListener("click", () => roomRef.child(`players/${myId}`).update({ actionDone: true }));
   panel.querySelectorAll("[data-vote]").forEach(b => b.addEventListener("click", () => {
     roomRef.child(`players/${myId}`).update({ vote: b.dataset.vote, voteAt: Date.now() });
@@ -606,11 +640,14 @@ async function startGame() {
     const slots = arr.length * 2;
     const opts = wolfOptions();
     const wolfN = opts[Math.floor(Math.random() * opts.length)];
-    const pk = shuffle(poolKeys().slice());
-    const specials = pk.slice(0, Math.max(0, Math.min(pk.length, slots - wolfN - 1)));
-    const shiminN = slots - wolfN - specials.length;
+    const must = mustKeys();
+    const rk = shuffle(randKeys().slice());
+    const shOpts = shiminOptions();
+    const need = shOpts ? shOpts[Math.floor(Math.random() * shOpts.length)] : 1;
+    const picks = rk.slice(0, Math.max(0, Math.min(rk.length, slots - wolfN - must.length - need)));
+    const shiminN = slots - wolfN - must.length - picks.length;
     for (let i = 0; i < wolfN; i++) deck.push("wolf");
-    deck.push(...specials);
+    deck.push(...must, ...picks);
     for (let i = 0; i < shiminN; i++) deck.push("shimin");
   } else {
     for (const k of ROLE_KEYS) {
@@ -625,6 +662,8 @@ async function startGame() {
     updates[`players/${p.id}/chosen`] = null;
     updates[`players/${p.id}/role`] = null;
     updates[`players/${p.id}/discard`] = null;
+    updates[`players/${p.id}/shownRole`] = null;
+    updates[`players/${p.id}/shownDiscard`] = null;
     updates[`players/${p.id}/ready`] = false;
     updates[`players/${p.id}/actionDone`] = false;
     updates[`players/${p.id}/vote`] = null;
@@ -645,7 +684,7 @@ async function startGame() {
 function chooseRole(key) {
   const m = me(); if (!m || !m.cards) return;
   const disc = (m.cards[0] === key) ? m.cards[1] : m.cards[0];
-  roomRef.child(`players/${myId}`).update({ chosen: key, role: key, discard: disc });
+  roomRef.child(`players/${myId}`).update({ chosen: key, role: key, discard: disc, shownRole: key, shownDiscard: disc });
 }
 function seerAction(targetId) {
   const t = playersArr().find(p => p.id === targetId); if (!t) return;
@@ -655,7 +694,6 @@ async function policeAction(targetId) {
   const t = playersArr().find(p => p.id === targetId); if (!t || !t.discard) return;
   const card = t.discard;
   await roomRef.child(`players/${myId}`).update({ policeTarget: targetId, policeTargetName: t.name, policeResult: card, actionDone: true });
-  logMsg("🚓 警察が動いたかも？");
   if (card === "gang" && roomData.settings.gangTrap) {
     await roomRef.update({ phase: "result", phaseStartedAt: Date.now(),
       result: { winner: "wolf", reason: "🚓 警察がギャングのボスのカードを調べちゃった！罠にかかって人狼チームの勝ち", exiledId: null } });
@@ -666,10 +704,10 @@ async function djAction(targetId) {
   const arr = playersArr();
   const policePlayer = arr.find(p => p.role === "keisatsu");
   if (policePlayer && !policePlayer.actionDone) return;
+  if ((roomData.aftStep || 1) < 2) return;
   const t = arr.find(p => p.id === targetId); if (!t) return;
   await roomRef.child(`players/${targetId}`).update({ role: t.discard, discard: t.role, swappedByDj: true });
   await roomRef.child(`players/${myId}`).update({ actionDone: true });
-  logMsg("🎧 DJが動いたかも？");
 }
 async function resetToLobby() {
   const arr = playersArr();
@@ -677,6 +715,7 @@ async function resetToLobby() {
   arr.forEach(p => {
     updates[`players/${p.id}/cards`] = null; updates[`players/${p.id}/chosen`] = null;
     updates[`players/${p.id}/role`] = null; updates[`players/${p.id}/discard`] = null;
+    updates[`players/${p.id}/shownRole`] = null; updates[`players/${p.id}/shownDiscard`] = null;
     updates[`players/${p.id}/ready`] = false; updates[`players/${p.id}/actionDone`] = false;
     updates[`players/${p.id}/vote`] = null; updates[`players/${p.id}/swappedByDj`] = false;
   });
@@ -686,19 +725,43 @@ async function resetToLobby() {
 
 // ホストだけがフェイズを進める
 let advancing = false;
+let advTimer = null;
 async function hostAdvance(force = false) {
   if (!isHost() || !roomData || advancing) return;
   const arr = playersArr(); if (!arr.length) return;
   const ph = roomData.phase;
   const all = (fn) => arr.every(fn);
   let next = null;
+  const elapsed = roomData.phaseStartedAt ? Date.now() - roomData.phaseStartedAt : 999999;
   if (ph === "choose" && all(p => p.chosen)) next = "dawn";
-  else if (ph === "dawn" && (force || all(p => p.actionDone))) next = "day";
+  else if (ph === "dawn" && (force || (all(p => p.actionDone) && elapsed >= 20000))) next = "day";
   else if (ph === "day" && (force || all(p => p.ready))) next = "afternoon";
-  else if (ph === "afternoon" && (force || all(p => p.actionDone))) next = "evening";
+  else if (ph === "afternoon") {
+    const step = roomData.aftStep || 1;
+    if (force) { if (step === 1) logMsg("🚓 警察が動いたかも？"); next = "evening"; }
+    else if (step === 1 && elapsed >= 30000) {
+      advancing = true;
+      try {
+        const upd = { aftStep: 2, aftStepAt: Date.now() };
+        const pp = arr.find(p => p.role === "keisatsu");
+        if (pp && !pp.actionDone) upd[`players/${pp.id}/actionDone`] = true;
+        await roomRef.update(upd);
+        logMsg("🚓 警察が動いたかも？");
+      } finally { advancing = false; }
+      return;
+    }
+    else if (step === 2 && elapsed >= 60000 && all(p => p.actionDone)) next = "evening";
+  }
   else if (ph === "evening" && (force || all(p => p.ready))) next = "vote";
   else if (ph === "vote" && all(p => p.vote)) { computeResult(arr); return; }
-  if (!next) return;
+  if (!next) {
+    if (!force && (ph === "dawn" || ph === "afternoon")) {
+      const target = ph === "dawn" ? 20000 : ((roomData.aftStep || 1) === 1 ? 30000 : 60000);
+      const wait = target - elapsed;
+      if (wait > 0 && !advTimer) advTimer = setTimeout(() => { advTimer = null; hostAdvance(); }, wait + 200);
+    }
+    return;
+  }
   advancing = true;
   try {
     const updates = { phase: next, phaseStartedAt: Date.now() };
@@ -706,12 +769,13 @@ async function hostAdvance(force = false) {
       arr.forEach(p => { updates[`players/${p.id}/actionDone`] = !(p.role === "wolf" || p.role === "mokugeki" || p.role === "uranai"); });
       logMsg("🌅 明け方：人狼の確認と占い師のアクション");
     }
-    if (next === "day") { arr.forEach(p => { updates[`players/${p.id}/ready`] = false; }); logMsg("☀️ 昼の議論スタート（3分）"); }
+    if (next === "day") { arr.forEach(p => { updates[`players/${p.id}/ready`] = false; }); logMsg("🔮 占い師が動いたかも？"); logMsg("☀️ 昼の議論スタート（3分）"); }
     if (next === "afternoon") {
       arr.forEach(p => { updates[`players/${p.id}/actionDone`] = !(p.role === "keisatsu" || p.role === "dj"); });
+      updates.aftStep = 1; updates.aftStepAt = Date.now();
       logMsg("🌤️ 昼過ぎ：警察→DJの順でアクション");
     }
-    if (next === "evening") { arr.forEach(p => { updates[`players/${p.id}/ready`] = false; }); logMsg("🌇 夕方の議論スタート（1分）"); }
+    if (next === "evening") { arr.forEach(p => { updates[`players/${p.id}/ready`] = false; }); logMsg("🎧 DJが動いたかも？"); logMsg("🌇 夕方の議論スタート（1分）"); }
     if (next === "vote") logMsg("🗳️ 投票スタート！");
     await roomRef.update(updates);
   } finally { advancing = false; }
