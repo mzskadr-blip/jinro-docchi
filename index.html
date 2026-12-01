@@ -517,6 +517,7 @@ function discussPanelHTML(ph) {
     <p class="text-sm text-slate-500 mb-1">ボイチャで話し合ってね。タイマーは警告だけ、自動では進まないよ。</p>
     ${breakdownHTML()}
     <p class="text-sm mb-3">あなたの役職：<b>${m && (m.shownRole || m.role) ? ROLES[m.shownRole || m.role].icon + " " + ROLES[m.shownRole || m.role].name + "（場：" + ROLES[m.shownDiscard || m.discard].name + "）" : "？"}</b></p>
+    ${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}
     ${m && m.ready ? `<p class="font-bold text-emerald-600">✅ 話し終わり登録ずみ。みんなを待ってるよ…</p>`
       : `<button id="btnReady" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3 card-btn">話し終わった！</button>`}
     ${isHost() ? `<button id="btnForceNext" class="w-full mt-2 bg-white border-2 border-slate-300 text-slate-600 font-bold rounded-xl py-2 card-btn">ホスト：全員を待たずに次へ</button>` : ""}
@@ -554,9 +555,9 @@ function afternoonPanelHTML() {
 // ---- 投票 ----
 function votePanelHTML() {
   const m = me(); const arr = playersArr();
-  if (m && m.vote) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg">🗳️ 投票済み</p><p class="text-sm text-slate-500">全員が投票したら結果発表だよ。タイマーは警告だけだよ。</p></div>`;
+  if (m && m.vote) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg">🗳️ 投票済み</p>${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500">全員が投票したら結果発表だよ。タイマーは警告だけだよ。</p></div>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg mb-1">🗳️ 誰を追放する？</p>
-    <p class="text-sm text-slate-500 mb-3">人狼だと思う人に1票。自分にも投票できるよ。</p>
+    ${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500 mb-3">人狼だと思う人に1票。自分にも投票できるよ。</p>
     <div class="grid grid-cols-2 gap-2">${arr.map(p=>`<button data-vote="${p.id}" class="border-2 border-rose-300 bg-rose-50 rounded-xl py-3 font-bold card-btn">${esc(p.name)}${p.id===myId?"（自分）":""}</button>`).join("")}</div></div>`;
 }
 
