@@ -492,7 +492,9 @@ function dawnPanelHTML() {
   if (m.actionDone) inner += `<p class="text-sm text-slate-500">確認ずみ。みんなの確認を待ってるよ…</p>`;
   else if (m.role === "wolf") {
     const mates = arr.filter(p => p.role === "wolf" && p.id !== myId).map(p => esc(p.name));
-    inner += `<p class="text-sm mb-3">仲間の人狼：<b>${mates.length ? mates.join("、") : "いない（あなただけ）"}</b></p><button id="btnDawnOk" class="w-full bg-indigo-600 text-white font-bold rounded-xl py-3 card-btn">確認した</button>`;
+    inner += mates.length
+      ? `<p class="text-sm mb-3">仲間の人狼：<b>${mates.join("、")}</b></p><button id="btnDawnOk" class="w-full bg-indigo-600 text-white font-bold rounded-xl py-3 card-btn">確認した</button>`
+      : `<p class="text-sm font-bold text-rose-600 bg-rose-50 border-2 border-rose-200 rounded-xl px-3 py-2 mb-3">⚠️ 仲間の人狼はいないよ。あなたが唯一の人狼だよ。</p><button id="btnDawnOk" class="w-full bg-indigo-600 text-white font-bold rounded-xl py-3 card-btn">確認した</button>`;
   } else if (m.role === "mokugeki") {
     const wolves = arr.filter(p => p.role === "wolf").map(p => esc(p.name));
     inner += `<p class="text-sm mb-3">目撃情報：人狼は <b>${wolves.length ? wolves.join("、") : "いない"}</b> だよ。ただし人狼に投票されると負けちゃう、気をつけて。</p><button id="btnDawnOk" class="w-full bg-indigo-600 text-white font-bold rounded-xl py-3 card-btn">確認した</button>`;
