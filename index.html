@@ -135,7 +135,8 @@ function defaultSettings() {
     pool: { uragiri: "random", gang: "random", uranai: "random", keisatsu: "random", dj: "random", mokugeki: "random", obake: "random", rapper: "random" },
     counts: { wolf: 1, uragiri: 1, gang: 0, uranai: 1, keisatsu: 1, dj: 1, mokugeki: 0, obake: 1, rapper: 0 },
     rapperWin: true, witnessTrap: true, gangTrap: true,
-    daySec: 180, eveningSec: 60, voteSec: 60
+    daySec: 180, eveningSec: 60, voteSec: 60,
+    dawnSec: 10, policeSec: 10, djSec: 10
   };
 }
 function presetCounts(name, nPlayers) {
@@ -272,18 +273,28 @@ $("btnShare").addEventListener("click", async () => {
   catch (e) { prompt("このリンクを送ってね", url); }
 });
 
+function actSec(k) { const v = Number(roomData.settings[k]); return isNaN(v) ? 10 : Math.max(0, v); }
+
 // ================= タイマー（警告のみ・自動で進まない） =================
 function stopTimer() { if (timerInt) { clearInterval(timerInt); timerInt = null; } $("timerBadge").classList.add("hidden"); }
 function startTimer() {
   stopTimer();
   const ph = roomData.phase;
-  const dur = ph === "day" ? roomData.settings.daySec : ph === "evening" ? roomData.settings.eveningSec : ph === "vote" ? roomData.settings.voteSec : 0;
-  if (!dur || !roomData.phaseStartedAt) return;
+  let startAt = roomData.phaseStartedAt, dur = 0;
+  if (ph === "day") dur = roomData.settings.daySec;
+  else if (ph === "evening") dur = roomData.settings.eveningSec;
+  else if (ph === "vote") dur = roomData.settings.voteSec;
+  else if (ph === "dawn") dur = actSec("dawnSec");
+  else if (ph === "afternoon") {
+    if ((roomData.aftStep || 1) === 2) { startAt = roomData.aftStepAt || roomData.phaseStartedAt; dur = actSec("djSec"); }
+    else dur = actSec("policeSec");
+  }
+  if (!dur || !startAt) return;
   const badge = $("timerBadge");
   badge.classList.remove("hidden");
   const tick = () => {
     if (!roomData || roomData.phase !== ph) { stopTimer(); return; }
-    const remain = Math.round((roomData.phaseStartedAt + dur * 1000 - Date.now()) / 1000);
+    const remain = Math.round((startAt + dur * 1000 - Date.now()) / 1000);
     badge.classList.remove("timer-over", "timer-warn");
     if (remain <= 0) { badge.textContent = "⏰ 0:00（時間だよ！）"; badge.classList.add("timer-over"); }
     else {
@@ -327,7 +338,7 @@ function render() {
   const guide = $("roleGuide");
   if (ph === "day" || ph === "evening") { guide.innerHTML = roleGuideHTML(); guide.classList.remove("hidden"); }
   else { guide.classList.add("hidden"); guide.innerHTML = ""; }
-  if (ph === "day" || ph === "evening" || ph === "vote") startTimer(); else stopTimer();
+  if (ph === "day" || ph === "evening" || ph === "vote" || ph === "dawn" || ph === "afternoon") startTimer(); else stopTimer();
 }
 
 // 話し合い中の役職ガイド（PC・タブレットでは右、スマホでは下に表示）
@@ -452,6 +463,7 @@ function lobbyPanelHTML() {
   };
   const toggle = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><input type="checkbox" data-toggle="${key}" ${s[key]?"checked":""} ${host?"":"disabled"} class="w-5 h-5 accent-indigo-600"></label>`;
   const timeInput = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><span><input type="number" data-time="${key}" value="${Math.round(s[key]/60*10)/10}" min="0" step="0.5" ${host?"":"disabled"} class="w-20 border-2 border-slate-200 rounded-lg px-2 py-1 text-right"> 分</span></label>`;
+  const secInput = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><span><input type="number" data-sec="${key}" value="${s[key] === undefined ? 10 : s[key]}" min="0" step="5" ${host?"":"disabled"} class="w-20 border-2 border-slate-200 rounded-lg px-2 py-1 text-right"> 秒</span></label>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
     <p class="font-black text-lg mb-1">⚙️ ゲーム設定 ${host ? "（ホストが変更できるよ）" : "（ホストが設定中…）"}</p>
     <p class="text-sm text-slate-500 mb-2">参加者 ${d.n}人 ／ カード合計 ${d.n*2}枚（1人2枚）${(s.mode||"normal")==="random" ? "／ 🎲ランダムモード：人狼は確定、他の役職は「必ず／ランダム／入れない」" : `／ 市民は自動で <b>${Math.max(d.shimin,0)}枚</b>`}</p>
@@ -469,6 +481,7 @@ function lobbyPanelHTML() {
     <div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span></span><span class="text-sm font-black">自動 ${Math.max(d.shimin,0)}枚</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">${ROLES.shimin.desc}</div></div>`}
     <div class="mt-2">${toggle("rapperWin","🎤 ラッパー特殊勝利（DJが投票したら勝ち）")}${toggle("witnessTrap","👀 目撃者の罠（人狼が投票したら人狼勝ち）")}${toggle("gangTrap","🕶️ ギャングの罠（警察に調べられたら人狼勝ち）")}</div>
     <div class="mt-2 border-t border-slate-100 pt-2">${timeInput("daySec","☀️ 昼の議論")}${timeInput("eveningSec","🌇 夕方の議論")}${timeInput("voteSec","🗳️ 投票")}</div>
+    <div class="mt-2 border-t border-slate-100 pt-2">${secInput("dawnSec","🌅 明け方の確認・占い")}${secInput("policeSec","🚓 警察の調査")}${secInput("djSec","🎧 DJの操作")}<p class="text-xs text-slate-500 mt-1">アクションの制限時間だよ。カウントダウンが画面に出るよ。警察は時間切れになると調査なしでDJの時間に進むよ。</p></div>
     ${!d.ok ? `<p class="text-sm text-rose-600 font-bold mt-2">${d.n<3?"3人以上でスタートできるよ":(s.mode||"normal")==="random"?"人数に対して役職が多すぎるよ":(s.counts.wolf||0)<1?"人狼を1枚以上入れてね":"役職が多すぎるよ（市民がマイナスになってる）"}</p>` : ""}
     ${host ? `<button id="btnStart" ${d.ok?"":"disabled"} class="w-full mt-3 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 text-white font-black rounded-xl py-3 text-lg card-btn">🎮 ゲームスタート</button>`
            : `<p class="text-center text-slate-500 font-bold mt-3">ホストのスタート待ち…</p>`}
@@ -539,7 +552,7 @@ function afternoonPanelHTML() {
       <p class="text-xs text-rose-600 mt-2 font-bold">⚠️ もし選ばなかった方がギャングのボスだったら、その場で人狼チームの勝ちになっちゃうよ</p>`;
   } else if (m.role === "dj") {
     if ((roomData.aftStep || 1) < 2) {
-      inner += `<p class="text-sm font-bold mb-2">DJは警察のあとだよ。警察の時間（30秒）が終わるのを待ってね…</p>`;
+      inner += `<p class="text-sm font-bold mb-2">DJは警察のあとだよ。警察の時間（${actSec("policeSec")}秒）が終わるのを待ってね…</p>`;
     } else {
       inner += `<p class="text-sm font-bold mb-2">役職を入れ替えたい人を選んでね（その人の役職が、選ばれなかったほうに変わるよ。本人も気づかない）</p>
       <div class="grid grid-cols-2 gap-2">${arr.filter(p=>p.id!==myId).map(p=>`<button data-dj="${p.id}" class="border-2 border-amber-300 bg-amber-50 rounded-xl py-2 font-bold card-btn">${esc(p.name)}</button>`).join("")}</div>
@@ -615,6 +628,10 @@ function bindPanel(ph) {
   panel.querySelectorAll("[data-time]").forEach(inp => inp.addEventListener("change", () => {
     const min = Math.max(0, Number(inp.value) || 0);
     roomRef.child("settings").update({ [inp.dataset.time]: Math.round(min * 60) });
+  }));
+  panel.querySelectorAll("[data-sec]").forEach(inp => inp.addEventListener("change", () => {
+    const sec = Math.max(0, Math.round(Number(inp.value) || 0));
+    roomRef.child("settings").update({ [inp.dataset.sec]: sec });
   }));
   const start = $("btnStart"); if (start) start.addEventListener("click", startGame);
   panel.querySelectorAll("[data-choose]").forEach(b => b.addEventListener("click", () => chooseRole(b.dataset.choose)));
@@ -736,13 +753,14 @@ async function hostAdvance(force = false) {
   const all = (fn) => arr.every(fn);
   let next = null;
   const elapsed = roomData.phaseStartedAt ? Date.now() - roomData.phaseStartedAt : 999999;
+  const dawnMs = actSec("dawnSec") * 1000, policeMs = actSec("policeSec") * 1000, aftTotalMs = policeMs + actSec("djSec") * 1000;
   if (ph === "choose" && all(p => p.chosen)) next = "dawn";
-  else if (ph === "dawn" && (force || (all(p => p.actionDone) && elapsed >= 20000))) next = "day";
+  else if (ph === "dawn" && (force || (all(p => p.actionDone) && elapsed >= dawnMs))) next = "day";
   else if (ph === "day" && (force || all(p => p.ready))) next = "afternoon";
   else if (ph === "afternoon") {
     const step = roomData.aftStep || 1;
     if (force) { if (step === 1) logMsg("🚓 警察が動いたかも？"); next = "evening"; }
-    else if (step === 1 && elapsed >= 30000) {
+    else if (step === 1 && elapsed >= policeMs) {
       advancing = true;
       try {
         const upd = { aftStep: 2, aftStepAt: Date.now() };
@@ -753,13 +771,13 @@ async function hostAdvance(force = false) {
       } finally { advancing = false; }
       return;
     }
-    else if (step === 2 && elapsed >= 60000 && all(p => p.actionDone)) next = "evening";
+    else if (step === 2 && elapsed >= aftTotalMs && all(p => p.actionDone)) next = "evening";
   }
   else if (ph === "evening" && (force || all(p => p.ready))) next = "vote";
   else if (ph === "vote" && all(p => p.vote)) { computeResult(arr); return; }
   if (!next) {
     if (!force && (ph === "dawn" || ph === "afternoon")) {
-      const target = ph === "dawn" ? 20000 : ((roomData.aftStep || 1) === 1 ? 30000 : 60000);
+      const target = ph === "dawn" ? dawnMs : ((roomData.aftStep || 1) === 1 ? policeMs : aftTotalMs);
       const wait = target - elapsed;
       if (wait > 0 && !advTimer) advTimer = setTimeout(() => { advTimer = null; hostAdvance(); }, wait + 200);
     }
