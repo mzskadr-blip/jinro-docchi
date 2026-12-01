@@ -531,6 +531,7 @@ function discussPanelHTML(ph) {
     ${breakdownHTML()}
     <p class="text-sm mb-3">あなたの役職：<b>${m && (m.shownRole || m.role) ? ROLES[m.shownRole || m.role].icon + " " + ROLES[m.shownRole || m.role].name + "（場：" + ROLES[m.shownDiscard || m.discard].name + "）" : "？"}</b></p>
     ${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}
+    ${m && m.seerResult ? `<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}
     ${m && m.ready ? `<p class="font-bold text-emerald-600">✅ 話し終わり登録ずみ。みんなを待ってるよ…</p>`
       : `<button id="btnReady" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3 card-btn">話し終わった！</button>`}
     ${isHost() ? `<button id="btnForceNext" class="w-full mt-2 bg-white border-2 border-slate-300 text-slate-600 font-bold rounded-xl py-2 card-btn">ホスト：全員を待たずに次へ</button>` : ""}
@@ -556,7 +557,7 @@ function afternoonPanelHTML() {
     } else {
       inner += `<p class="text-sm font-bold mb-2">役職を入れ替えたい人を選んでね（その人の役職が、選ばれなかったほうに変わるよ。本人も気づかない）</p>
       <div class="grid grid-cols-2 gap-2">${arr.filter(p=>p.id!==myId).map(p=>`<button data-dj="${p.id}" class="border-2 border-amber-300 bg-amber-50 rounded-xl py-2 font-bold card-btn">${esc(p.name)}</button>`).join("")}</div>
-      <button id="btnDjSkip" class="w-full mt-2 bg-white border-2 border-slate-300 text-slate-600 font-bold rounded-xl py-2 card-btn">入れ替えない</button>`;
+      <p class="text-xs text-rose-600 mt-2 font-bold">⏰ 時間切れになると、ランダムで誰かが勝手に入れ替えられちゃうよ</p>`;
     }
   } else {
     inner += `<p class="text-sm mb-3">あなたに昼過ぎのアクションはないよ。警察とDJが動いているみたい…</p><button id="btnAftOk" class="w-full bg-indigo-600 text-white font-bold rounded-xl py-3 card-btn">確認した</button>`;
@@ -568,9 +569,9 @@ function afternoonPanelHTML() {
 // ---- 投票 ----
 function votePanelHTML() {
   const m = me(); const arr = playersArr();
-  if (m && m.vote) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg">🗳️ 投票済み</p>${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500">全員が投票したら結果発表だよ。タイマーは警告だけだよ。</p></div>`;
+  if (m && m.vote) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg">🗳️ 投票済み</p>${m && m.seerResult ? `<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500">全員が投票したら結果発表だよ。タイマーは警告だけだよ。</p></div>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg mb-1">🗳️ 誰を追放する？</p>
-    ${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500 mb-3">人狼だと思う人に1票。自分にも投票できるよ。</p>
+    ${m && m.seerResult ? `<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500 mb-3">人狼だと思う人に1票。自分にも投票できるよ。</p>
     <div class="grid grid-cols-2 gap-2">${arr.map(p=>`<button data-vote="${p.id}" class="border-2 border-rose-300 bg-rose-50 rounded-xl py-3 font-bold card-btn">${esc(p.name)}${p.id===myId?"（自分）":""}</button>`).join("")}</div></div>`;
 }
 
@@ -579,18 +580,14 @@ function resultPanelHTML() {
   const r = roomData.result; if (!r) return `<div class="bg-white rounded-2xl shadow p-4">集計中…</div>`;
   const arr = playersArr();
   const nameOf = (id) => { const p = arr.find(x=>x.id===id); return p ? p.name : "？"; };
-  const winnerIds = new Set(arr.filter(p => {
-    if (r.winner === "citizen") return p.role && ROLES[p.role].team === "市民チーム";
-    if (r.winner === "wolf") return p.role && ROLES[p.role].team === "人狼チーム";
-    if (r.winner === "obake") return p.role === "obake";
-    if (r.winner === "rapper") return p.role === "rapper";
-    return false;
-  }).map(p => p.id));
+  const winKeys = r.winners || [r.winner];
+  const pKey = (p) => !p.role ? null : p.role === "obake" ? "obake" : p.role === "rapper" ? "rapper" : (ROLES[p.role].team === "市民チーム" ? "citizen" : "wolf");
+  const winnerIds = new Set(arr.filter(p => winKeys.includes(pKey(p))).map(p => p.id));
   const winnerNames = arr.filter(p => winnerIds.has(p.id)).map(p => esc(p.name)).join("、");
   const votesHtml = arr.map(p => `<div class="text-sm border-b border-slate-100 py-1">${esc(p.name)} → <b>${esc(nameOf(p.vote))}</b></div>`).join("");
-  const rolesHtml = arr.map(p => `<div class="flex justify-between text-sm border-b border-slate-100 py-1"><span class="font-bold">${esc(p.name)}${winnerIds.has(p.id)?" 👑":""}${p.id===r.exiledId?" 🚪追放":""}${p.swappedByDj?" 🎧入れ替えられた":""}</span><span>${p.role?roleImg(p.role, "w-6 h-6 rounded-md inline-block align-[-5px]")+" "+ROLES[p.role].name:"？" } <span class="text-slate-400">(場: ${p.discard?ROLES[p.discard].name:"-"})</span></span></div>`).join("");
+  const rolesHtml = arr.map(p => `<div class="flex justify-between text-sm border-b border-slate-100 py-1"><span class="font-bold">${esc(p.name)}${winnerIds.has(p.id)?" 👑":""}${(r.exiledIds || (r.exiledId ? [r.exiledId] : [])).includes(p.id)?" 🚪追放":""}${p.swappedByDj?" 🎧入れ替えられた":""}</span><span>${p.role?roleImg(p.role, "w-6 h-6 rounded-md inline-block align-[-5px]")+" "+ROLES[p.role].name:"？" } <span class="text-slate-400">(場: ${p.discard?ROLES[p.discard].name:"-"})</span></span></div>`).join("");
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
-    <p class="text-2xl font-black text-center mb-1">${TEAM_WIN_TEXT[r.winner] || r.winner}</p>
+    <p class="text-2xl font-black text-center mb-1">${winKeys.map(w => TEAM_WIN_TEXT[w] || w).join(" ＆ ")}</p>
     ${winnerNames ? `<p class="text-lg font-black text-center text-amber-600 mb-1">👑 勝者：${winnerNames}</p>` : ""}
     <p class="text-sm text-center text-slate-600 mb-3">${esc(r.reason)}</p>
     <p class="font-bold text-sm text-slate-500">投票の内訳</p>${votesHtml}
@@ -721,6 +718,7 @@ async function policeAction(targetId) {
   }
 }
 async function djAction(targetId) {
+  if (targetId === myId) return;
   const arr = playersArr();
   const policePlayer = arr.find(p => p.role === "keisatsu");
   if (policePlayer && !policePlayer.actionDone) return;
@@ -755,7 +753,7 @@ async function hostAdvance(force = false) {
   const elapsed = roomData.phaseStartedAt ? Date.now() - roomData.phaseStartedAt : 999999;
   const dawnMs = actSec("dawnSec") * 1000, policeMs = actSec("policeSec") * 1000, aftTotalMs = policeMs + actSec("djSec") * 1000;
   if (ph === "choose" && all(p => p.chosen)) next = "dawn";
-  else if (ph === "dawn" && (force || (all(p => p.actionDone) && elapsed >= dawnMs))) next = "day";
+  else if (ph === "dawn" && (force || elapsed >= dawnMs)) next = "day";
   else if (ph === "day" && (force || all(p => p.ready))) next = "afternoon";
   else if (ph === "afternoon") {
     const step = roomData.aftStep || 1;
@@ -771,7 +769,19 @@ async function hostAdvance(force = false) {
       } finally { advancing = false; }
       return;
     }
-    else if (step === 2 && elapsed >= aftTotalMs && all(p => p.actionDone)) next = "evening";
+    else if (step === 2 && elapsed >= aftTotalMs) {
+      const djP = arr.find(p => p.role === "dj");
+      if (djP && !djP.actionDone) {
+        const targets = arr.filter(p => p.id !== djP.id);
+        const t = targets[Math.floor(Math.random() * targets.length)];
+        advancing = true;
+        try {
+          if (t) await roomRef.child(`players/${t.id}`).update({ role: t.discard, discard: t.role, swappedByDj: true });
+          await roomRef.child(`players/${djP.id}`).update({ actionDone: true });
+        } finally { advancing = false; }
+      }
+      next = "evening";
+    }
   }
   else if (ph === "evening" && (force || all(p => p.ready))) next = "vote";
   else if (ph === "vote" && all(p => p.vote)) { computeResult(arr); return; }
@@ -802,38 +812,60 @@ async function hostAdvance(force = false) {
   } finally { advancing = false; }
 }
 
+function judgeGame(arr, s) {
+  const counts = {};
+  arr.forEach(p => { if (p.vote) counts[p.vote] = (counts[p.vote] || 0) + 1; });
+  const max = Math.max(0, ...Object.values(counts));
+  let exiledIds = Object.keys(counts).filter(id => counts[id] === max && max > 0);
+  const fullTie = arr.length > 0 && exiledIds.length === arr.length;
+  if (fullTie) exiledIds = [];
+  const exiled = arr.filter(p => exiledIds.includes(p.id));
+  const byRole = (r) => arr.find(p => p.role === r);
+  const rapper = byRole("rapper"), djP = byRole("dj"), witness = byRole("mokugeki");
+  const condRapper = !!(s.rapperWin && rapper && djP && djP.vote === rapper.id);
+  const condWitness = !!(s.witnessTrap && witness && arr.some(p => p.role === "wolf" && p.vote === witness.id));
+  const condWolfExiled = exiled.some(p => p.role === "wolf");
+  const condObakeExiled = exiled.some(p => p.role === "obake");
+  const condOtherExiled = exiled.length > 0 && !condWolfExiled && !condObakeExiled;
+  let winners = [], notes = [];
+  if (fullTie) {
+    if (condRapper) { winners = ["rapper"]; notes.push("単独勝利を優先したよ"); }
+    else { winners = ["citizen"]; if (condWitness) notes.push("全員1票ずつの特別ルールで、目撃者への投票より市民チームの勝ちを優先したよ"); }
+  } else if (condWitness && condWolfExiled) {
+    winners = ["wolf"];
+    notes.push("人狼の追放と、人狼から目撃者への投票が重なったので、人狼チームの勝ちを優先したよ");
+  } else {
+    const solos = [];
+    if (condRapper) solos.push("rapper");
+    if (condObakeExiled) solos.push("obake");
+    if (solos.length) {
+      winners = solos;
+      if (condWitness || condWolfExiled || condOtherExiled) notes.push("チームの勝利より単独勝利を優先したよ");
+    }
+    else if (condWitness) winners = ["wolf"];
+    else if (condWolfExiled) winners = ["citizen"];
+    else if (exiled.length) winners = ["wolf"];
+    else winners = ["citizen"];
+  }
+  const segs = [];
+  segs.push(fullTie ? "全員に1票ずつ入ったので、追放者なし" : exiled.length ? `追放されたのは ${exiled.map(p => p.name + " さん").join("、")}` : "追放者なし");
+  if (condRapper) segs.push(`🎤 DJがラッパーの ${rapper.name} さんに投票した`);
+  if (condWitness) segs.push(`👀 人狼が目撃者の ${witness.name} さんに投票した`);
+  if (condWolfExiled) segs.push("🚪 人狼が追放された");
+  if (condObakeExiled) segs.push("👻 おばけが追放された");
+  if (condOtherExiled) segs.push("🚪 人狼は追放されなかった");
+  notes.forEach(n => segs.push(`【優先】${n}`));
+  return { winners, reason: segs.join("。") + "。", exiledIds, fullTie };
+}
+
 async function computeResult(arr) {
   if (roomData.result) return;
   advancing = true;
   try {
-    const counts = {}, firstAt = {};
-    arr.forEach(p => {
-      if (!p.vote) return;
-      counts[p.vote] = (counts[p.vote] || 0) + 1;
-      if (!(p.vote in firstAt) || p.voteAt < firstAt[p.vote]) firstAt[p.vote] = p.voteAt || 0;
-    });
-    let exiledId = null, max = -1;
-    for (const [tid, c] of Object.entries(counts)) {
-      if (c > max || (c === max && firstAt[tid] < firstAt[exiledId])) { max = c; exiledId = tid; }
-    }
-    const byRole = (r) => arr.find(p => p.role === r);
-    const exiled = arr.find(p => p.id === exiledId);
-    const s = roomData.settings;
-    let winner, reason;
-    const rapper = byRole("rapper"), djP = byRole("dj"), witness = byRole("mokugeki");
-    if (s.rapperWin && rapper && djP && djP.vote === rapper.id) {
-      winner = "rapper"; reason = `🎤 DJがラッパーの ${rapper.name} さんに投票した！ラッパーの単独勝利`;
-    } else if (s.witnessTrap && witness && arr.some(p => p.role === "wolf" && p.vote === witness.id)) {
-      winner = "wolf"; reason = `👀 人狼が目撃者の ${witness.name} さんに投票した！人狼チームの勝ち`;
-    } else if (exiled && exiled.role === "wolf") {
-      winner = "citizen"; reason = `🚪 追放された ${exiled.name} さんは人狼だった！市民チームの勝ち`;
-    } else if (exiled && exiled.role === "obake") {
-      winner = "obake"; reason = `👻 追放されたのはおばけの ${exiled.name} さん！おばけの単独勝利`;
-    } else {
-      winner = "wolf"; reason = `🚪 追放された ${exiled ? exiled.name : "？"} さんは人狼じゃなかった…人狼チームの勝ち`;
-    }
-    await roomRef.update({ phase: "result", phaseStartedAt: Date.now(), result: { winner, reason, exiledId } });
-    logMsg("🏁 結果発表！ " + reason);
+    const j = judgeGame(arr, roomData.settings);
+    await roomRef.update({ phase: "result", phaseStartedAt: Date.now(),
+      result: { winners: j.winners, winner: j.winners[0], reason: j.reason, exiledIds: j.exiledIds, exiledId: j.exiledIds[0] || null } });
+    logMsg("🏁 結果発表！ " + j.reason);
   } finally { advancing = false; }
 }
 </script>
