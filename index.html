@@ -15,6 +15,10 @@
   .timer-over { animation: pulseWarn 1s infinite; color: #dc2626 !important; }
   .timer-warn { color: #ea580c !important; }
   .fade-in { animation: fadeIn .25s ease; }
+  .flip-in { animation: flipIn .45s ease both; transform-origin: center; }
+  @keyframes flipIn { from { transform: rotateX(90deg); opacity: 0; } to { transform: rotateX(0); opacity: 1; } }
+  .pop-in { animation: popIn .55s ease both; }
+  @keyframes popIn { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: none; } }
 </style>
 </head>
@@ -340,6 +344,23 @@ function render() {
   if (ph === "day" || ph === "evening") { guide.innerHTML = roleGuideHTML(); guide.classList.remove("hidden"); }
   else { guide.classList.add("hidden"); guide.innerHTML = ""; }
   if (ph === "day" || ph === "evening" || ph === "vote" || ph === "dawn" || ph === "afternoon") startTimer(); else stopTimer();
+  if (ph === "result") startRevealTicker(); else stopRevealTicker();
+}
+
+// 結果画面：正体を1人ずつめくる演出の進行
+let revealInt = null;
+let revealSkipFor = 0;
+function stopRevealTicker() { if (revealInt) { clearInterval(revealInt); revealInt = null; } }
+function startRevealTicker() {
+  if (revealInt) return;
+  revealInt = setInterval(() => {
+    if (!roomData || roomData.phase !== "result") { stopRevealTicker(); return; }
+    const total = playersArr().length;
+    const elapsed = roomData.phaseStartedAt ? Date.now() - roomData.phaseStartedAt : 999999;
+    const done = revealSkipFor === roomData.phaseStartedAt || Math.floor(elapsed / 1200) >= total;
+    if (done) { stopRevealTicker(); render(); return; }
+    render();
+  }, 300);
 }
 
 // 話し合い中の役職ガイド（PC・タブレットでは右、スマホでは下に表示）
@@ -609,12 +630,31 @@ function resultPanelHTML() {
   const pKey = (p) => !p.role ? null : p.role === "obake" ? "obake" : p.role === "rapper" ? "rapper" : (ROLES[p.role].team === "市民チーム" ? "citizen" : "wolf");
   const winnerIds = new Set(arr.filter(p => winKeys.includes(pKey(p))).map(p => p.id));
   const winnerNames = arr.filter(p => winnerIds.has(p.id)).map(p => esc(p.name)).join("、");
+  const exiledIds = r.exiledIds || (r.exiledId ? [r.exiledId] : []);
+  const order = [...arr.filter(p => !exiledIds.includes(p.id)), ...arr.filter(p => exiledIds.includes(p.id))];
+  const total = order.length;
+  const elapsed = roomData.phaseStartedAt ? Date.now() - roomData.phaseStartedAt : 999999;
+  const skipped = revealSkipFor === roomData.phaseStartedAt;
+  const shown = skipped ? total : Math.min(total, Math.floor(elapsed / 1200));
+  const done = shown >= total;
+  const rolesHtml = order.map((p, i) => {
+    if (i >= shown) return `<div class="flex justify-between text-sm border-b border-slate-100 py-1"><span class="font-bold">${esc(p.name)}</span><span class="text-slate-400">🂠 ？？？</span></div>`;
+    const just = !skipped && i === shown - 1;
+    return `<div class="flex justify-between text-sm border-b border-slate-100 py-1${just ? " flip-in" : ""}"><span class="font-bold">${esc(p.name)}${winnerIds.has(p.id) && done ? " 👑" : ""}${exiledIds.includes(p.id) ? " 🚪追放" : ""}${p.swappedByDj ? " 🎧入れ替えられた" : ""}</span><span>${p.role ? roleImg(p.role, "w-6 h-6 rounded-md inline-block align-[-5px]") + " " + ROLES[p.role].name : "？"} <span class="text-slate-400">(場: ${p.discard ? ROLES[p.discard].name : "-"})</span></span></div>`;
+  }).join("");
   const votesHtml = arr.map(p => `<div class="text-sm border-b border-slate-100 py-1">${esc(p.name)} → <b>${esc(nameOf(p.vote))}</b></div>`).join("");
-  const rolesHtml = arr.map(p => `<div class="flex justify-between text-sm border-b border-slate-100 py-1"><span class="font-bold">${esc(p.name)}${winnerIds.has(p.id)?" 👑":""}${(r.exiledIds || (r.exiledId ? [r.exiledId] : [])).includes(p.id)?" 🚪追放":""}${p.swappedByDj?" 🎧入れ替えられた":""}</span><span>${p.role?roleImg(p.role, "w-6 h-6 rounded-md inline-block align-[-5px]")+" "+ROLES[p.role].name:"？" } <span class="text-slate-400">(場: ${p.discard?ROLES[p.discard].name:"-"})</span></span></div>`).join("");
+  if (!done) return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
+    <p class="text-2xl font-black text-center mb-1">🎭 みんなの正体は…？</p>
+    <p class="text-sm text-center text-slate-500 mb-3">1人ずつ公開していくよ（追放された人は最後）</p>
+    <p class="font-bold text-sm text-slate-500">みんなの正体</p>${rolesHtml}
+    <button id="btnSkipReveal" class="w-full mt-4 bg-white border-2 border-slate-300 text-slate-500 font-bold rounded-xl py-2 card-btn">⏩ スキップ</button>
+  </div>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
-    <p class="text-2xl font-black text-center mb-1">${winKeys.map(w => TEAM_WIN_TEXT[w] || w).join(" ＆ ")}</p>
-    ${winnerNames ? `<p class="text-lg font-black text-center text-amber-600 mb-1">👑 勝者：${winnerNames}</p>` : ""}
-    <p class="text-sm text-center text-slate-600 mb-3">${esc(r.reason)}</p>
+    <div class="pop-in">
+      <p class="text-2xl font-black text-center mb-1">${winKeys.map(w => TEAM_WIN_TEXT[w] || w).join(" ＆ ")}</p>
+      ${winnerNames ? `<p class="text-lg font-black text-center text-amber-600 mb-1">👑 勝者：${winnerNames}</p>` : ""}
+      <p class="text-sm text-center text-slate-600 mb-3">${esc(r.reason)}</p>
+    </div>
     <p class="font-bold text-sm text-slate-500">みんなの正体</p>${rolesHtml}
     <p class="font-bold text-sm text-slate-500 mt-3">投票の内訳</p>${votesHtml}
     ${isHost() ? `<button id="btnAgain" class="w-full mt-4 bg-indigo-600 text-white font-black rounded-xl py-3 card-btn">🔁 設定に戻ってもう1ゲーム</button>` : `<p class="text-center text-slate-500 font-bold mt-4">ホストが次のゲームを始めるのを待ってるよ</p>`}
@@ -661,6 +701,7 @@ function bindPanel(ph) {
   panel.querySelectorAll("[data-seer]").forEach(b => b.addEventListener("click", () => seerAction(b.dataset.seer)));
   const ready = $("btnReady"); if (ready) ready.addEventListener("click", () => roomRef.child(`players/${myId}`).update({ ready: true }));
   const force = $("btnForceNext"); if (force) force.addEventListener("click", () => hostAdvance(true));
+  const skipR = $("btnSkipReveal"); if (skipR) skipR.addEventListener("click", () => { revealSkipFor = roomData.phaseStartedAt; stopRevealTicker(); render(); });
   panel.querySelectorAll("[data-police-target]").forEach(b => b.addEventListener("click", () => policeAction(b.dataset.policeTarget)));
   panel.querySelectorAll("[data-dj]").forEach(b => b.addEventListener("click", () => djAction(b.dataset.dj)));
   const djSkip = $("btnDjSkip"); if (djSkip) djSkip.addEventListener("click", () => { roomRef.child(`players/${myId}`).update({ actionDone: true }); });
