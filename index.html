@@ -897,9 +897,9 @@ function judgeGame(arr, s) {
   const condOtherExiled = exiled.length > 0 && !condWolfExiled && !condObakeExiled;
   let winners = [], notes = [];
   if (fullTie) {
-    const wolfSide = arr.some(p => p.role && ROLES[p.role].team === "人狼チーム");
-    if (!wolfSide) { winners = ["all"]; notes.push("人狼サイドが1人もいない平和村なので、全員勝利だよ"); }
-    else if (condRapper) { winners = ["rapper"]; notes.push("単独勝利を優先したよ"); }
+    const hasWolf = arr.some(p => p.role === "wolf");
+    if (condRapper) { winners = ["rapper"]; notes.push("単独勝利を優先したよ"); }
+    else if (!hasWolf) { winners = ["citizen"]; notes.push("人狼が1人もいない村なので、市民チームだけの勝ちだよ（おばけ・裏切り者は負け）"); }
     else { winners = ["wolf"]; notes.push("追放できなかったので、人狼チームの勝ちだよ"); }
   } else if (condWitness && condWolfExiled) {
     winners = ["wolf"];
