@@ -329,7 +329,6 @@ function render() {
     let mark = "";
     if (p.id === roomData.hostId) mark += " 👑";
     if (roomData.phase === "choose") mark += p.chosen ? " ✅" : " …";
-    if (roomData.phase === "dawn" || roomData.phase === "afternoon") mark += p.actionDone ? " ✅" : " …";
     if (roomData.phase === "day" || roomData.phase === "evening") mark += p.ready ? " ✅" : "";
     if (roomData.phase === "vote") mark += p.vote ? " 🗳️" : " …";
     const mine = p.id === myId ? "border-indigo-500 bg-indigo-100" : "border-slate-200 bg-white";
