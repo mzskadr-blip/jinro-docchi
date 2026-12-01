@@ -245,8 +245,18 @@ function enterRoom(code) {
     render();
     hostAdvance();
   });
+  startWatchdog();
 }
+
+// ホストの見張り：タイマーや通知を取りこぼしても、時間で進むフェイズは必ず進める
+let watchdogInt = null;
+function startWatchdog() {
+  if (watchdogInt) return;
+  watchdogInt = setInterval(() => { if (roomData && isHost()) hostAdvance(); }, 1000);
+}
+function stopWatchdog() { if (watchdogInt) { clearInterval(watchdogInt); watchdogInt = null; } }
 function backToLobby(msg) {
+  stopWatchdog();
   if (roomRef) roomRef.off();
   roomRef = null; roomData = null; roomId = null;
   $("room").classList.add("hidden");
@@ -822,8 +832,13 @@ async function resetToLobby() {
 // ホストだけがフェイズを進める
 let advancing = false;
 let advTimer = null;
+let advanceRetryPending = false;
 async function hostAdvance(force = false) {
-  if (!isHost() || !roomData || advancing) return;
+  if (!isHost() || !roomData) return;
+  if (advancing) {
+    if (!advanceRetryPending) { advanceRetryPending = true; setTimeout(() => { advanceRetryPending = false; hostAdvance(); }, 400); }
+    return;
+  }
   const arr = playersArr(); if (!arr.length) return;
   const ph = roomData.phase;
   const all = (fn) => arr.every(fn);
