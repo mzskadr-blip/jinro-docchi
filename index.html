@@ -344,21 +344,33 @@ function render() {
   if (ph === "day" || ph === "evening") { guide.innerHTML = roleGuideHTML(); guide.classList.remove("hidden"); }
   else { guide.classList.add("hidden"); guide.innerHTML = ""; }
   if (ph === "day" || ph === "evening" || ph === "vote" || ph === "dawn" || ph === "afternoon") startTimer(); else stopTimer();
-  if (ph === "result") startRevealTicker(); else stopRevealTicker();
+  if (ph === "result" && revealDoneFor !== roomData.phaseStartedAt) startRevealTicker(); else stopRevealTicker();
 }
 
 // 結果画面：正体を1人ずつめくる演出の進行
 let revealInt = null;
 let revealSkipFor = 0;
+let revealDoneFor = 0;
+let lastRevealShown = -1;
+let lastRevealKey = 0;
 function stopRevealTicker() { if (revealInt) { clearInterval(revealInt); revealInt = null; } }
 function startRevealTicker() {
   if (revealInt) return;
+  if (roomData && revealDoneFor === roomData.phaseStartedAt) return;
   revealInt = setInterval(() => {
     if (!roomData || roomData.phase !== "result") { stopRevealTicker(); return; }
+    const key = roomData.phaseStartedAt;
     const total = playersArr().length;
-    const elapsed = roomData.phaseStartedAt ? Date.now() - roomData.phaseStartedAt : 999999;
-    const done = revealSkipFor === roomData.phaseStartedAt || Math.floor(elapsed / 1200) >= total;
-    if (done) { stopRevealTicker(); render(); return; }
+    const elapsed = key ? Date.now() - key : 999999;
+    const shown = revealSkipFor === key ? total : Math.min(total, Math.floor(elapsed / 1200));
+    if (shown >= total) {
+      revealDoneFor = key;
+      stopRevealTicker();
+      if (lastRevealKey !== key || lastRevealShown !== total) { lastRevealKey = key; lastRevealShown = total; render(); }
+      return;
+    }
+    if (lastRevealKey === key && lastRevealShown === shown) return;
+    lastRevealKey = key; lastRevealShown = shown;
     render();
   }, 300);
 }
@@ -701,7 +713,7 @@ function bindPanel(ph) {
   panel.querySelectorAll("[data-seer]").forEach(b => b.addEventListener("click", () => seerAction(b.dataset.seer)));
   const ready = $("btnReady"); if (ready) ready.addEventListener("click", () => roomRef.child(`players/${myId}`).update({ ready: true }));
   const force = $("btnForceNext"); if (force) force.addEventListener("click", () => hostAdvance(true));
-  const skipR = $("btnSkipReveal"); if (skipR) skipR.addEventListener("click", () => { revealSkipFor = roomData.phaseStartedAt; stopRevealTicker(); render(); });
+  const skipR = $("btnSkipReveal"); if (skipR) skipR.addEventListener("click", () => { revealSkipFor = roomData.phaseStartedAt; revealDoneFor = roomData.phaseStartedAt; lastRevealKey = roomData.phaseStartedAt; lastRevealShown = playersArr().length; stopRevealTicker(); render(); });
   panel.querySelectorAll("[data-police-target]").forEach(b => b.addEventListener("click", () => policeAction(b.dataset.policeTarget)));
   panel.querySelectorAll("[data-dj]").forEach(b => b.addEventListener("click", () => djAction(b.dataset.dj)));
   const djSkip = $("btnDjSkip"); if (djSkip) djSkip.addEventListener("click", () => { roomRef.child(`players/${myId}`).update({ actionDone: true }); });
