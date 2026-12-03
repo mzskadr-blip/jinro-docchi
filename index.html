@@ -452,9 +452,7 @@ function poolKeys() { return POOL_KEYS.filter(k => poolState(k) !== "out"); }
 function mustKeys() { return POOL_KEYS.filter(k => poolState(k) === "must"); }
 function randKeys() { return POOL_KEYS.filter(k => poolState(k) === "random"); }
 function shiminOptions() {
-  if (playersArr().length > 5) return null; // 6人以上は残り全部が市民
-  const v = roomData.settings.shiminRand || "rand";
-  return v === "1" ? [1] : v === "2" ? [2] : [1, 2];
+  return null; // 市民は残り全部（最低1枚）。枚数の選択は廃止し、人数と役職で自動で決まる
 }
 function wolfOptions() {
   const wm = roomData.settings.wolfMode || "random";
@@ -519,10 +517,7 @@ function poolRowHTML(k, host) {
 function shiminRandRowHTML(s, host, n) {
   const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span> <span class="text-xs text-slate-500">（残り・自動で反映）</span></span>`;
   const ri = randomInfo();
-  if (n > 5) return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">${rangeText(ri.shR)}（自動）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（最低1枚）。上の設定に合わせて自動で変わるよ。</div></div>`;
-  const btns = host ? `<span class="flex gap-1">${[["1","1枚"],["2","2枚"],["rand","ランダム（1〜2）"]].map(([v,label])=>`<button data-shiminrand="${v}" class="rounded-full border-2 px-2 h-8 font-bold text-xs ${(s.shiminRand||"rand")===v?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300 text-slate-400"}">${label}</button>`).join("")}</span>`
-                    : `<span class="text-sm font-black">${{ "1": "最低1枚", "2": "最低2枚", "rand": "最低1〜2枚" }[s.shiminRand || "rand"]}</span>`;
-  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（今の設定だと ${rangeText(ri.shR)}・自動で反映）。ボタンは最低入る枚数だよ（正確な枚数は内訳にも出ないよ）</div></div>`;
+  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">${rangeText(ri.shR)}（自動）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（最低1枚）。人数と選んだ役職の枚数で自動で変わるよ（正確な枚数は内訳にも出ないよ）</div></div>`;
 }
 function lobbyPanelHTML() {
   const s = roomData.settings, d = deckInfo(), host = isHost();
@@ -541,8 +536,9 @@ function lobbyPanelHTML() {
   const outKs = POOL_KEYS.filter(k => poolState(k) === "out");
   const groupRows = (ks) => ks.length ? ks.map(k => poolRowHTML(k, host)).join("") : `<p class="text-xs text-slate-400 py-1">なし</p>`;
   const pickRangeHTML = (s, host, rkLen) => {
-    const pv = s.pickMin === undefined ? 8 : s.pickMin, qv = s.pickMax === undefined ? 8 : s.pickMax;
-    return host ? `<span class="flex items-center gap-1"><input type="number" data-pick="min" value="${pv}" min="0" max="8" class="w-14 border-2 border-slate-200 rounded-lg px-2 py-1 text-right font-bold"> <span class="font-bold">〜</span> <input type="number" data-pick="max" value="${qv}" min="0" max="8" class="w-14 border-2 border-slate-200 rounded-lg px-2 py-1 text-right font-bold"> <span class="font-bold">枚</span></span>`
+    const pv = Math.max(0, Math.min(rkLen, s.pickMin === undefined ? 8 : s.pickMin));
+    const qv = Math.max(0, Math.min(rkLen, s.pickMax === undefined ? 8 : s.pickMax));
+    return host ? `<span class="flex items-center gap-1"><input type="number" data-pick="min" value="${pv}" min="0" max="${rkLen}" class="w-14 border-2 border-slate-200 rounded-lg px-2 py-1 text-right font-bold"> <span class="font-bold">〜</span> <input type="number" data-pick="max" value="${qv}" min="0" max="${rkLen}" class="w-14 border-2 border-slate-200 rounded-lg px-2 py-1 text-right font-bold"> <span class="font-bold">枚</span></span>`
                 : `<span class="font-black">${pv}〜${qv}枚</span>`;
   };
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
