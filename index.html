@@ -440,6 +440,23 @@ function roleGuideRowHTML(key) {
 // トップページの役職一覧
 $("roleGuideTop").innerHTML = ROLE_KEYS.map(roleGuideRowHTML).join("");
 
+// 自分だけが見える記録（仲間の人狼・占い・警察・DJ）。どのフェイズでも出し続ける。
+// 仲間の人狼は配られた時点（shownRole）で固定するので、DJに入れ替わっても変わらない。
+function myInfoHTML(m) {
+  if (!m) return "";
+  const arr = playersArr();
+  const lines = [];
+  if ((m.shownRole || m.role) === "wolf") {
+    const mates = arr.filter(p => (p.shownRole || p.role) === "wolf" && p.id !== myId).map(p => esc(p.name));
+    lines.push(`<p class="text-sm mb-3">🐺 仲間の人狼：<b>${mates.length ? mates.join("、") : "いないよ（あなたが唯一の人狼だよ）"}</b>（あなただけが見えるよ）</p>`);
+  }
+  if (m.seerResult) lines.push(`<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>`);
+  if (m.policeResult) lines.push(`<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>`);
+  if (m.djAutoName) lines.push(`<p class="text-sm mb-3">🎧 時間切れで自動で <b>${esc(m.djAutoName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>`);
+  else if (m.djSwapName) lines.push(`<p class="text-sm mb-3">🎧 <b>${esc(m.djSwapName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>`);
+  return lines.join("");
+}
+
 // ---- ロビー（設定） ----
 const POOL_KEYS = ["uragiri","gang","uranai","keisatsu","dj","mokugeki","obake","rapper"];
 function poolState(k) {
@@ -587,7 +604,7 @@ function dawnPanelHTML() {
   const m = me(); if (!m || !m.role) return `<div class="bg-white rounded-2xl shadow p-4">…</div>`;
   const arr = playersArr();
   let inner = `<p class="font-black mb-2">🌅 明け方 ／ あなたの役職：${ROLES[m.shownRole || m.role].icon} ${ROLES[m.shownRole || m.role].name}（場：${ROLES[m.shownDiscard || m.discard].name}）</p>`;
-  if (m.actionDone) inner += `<p class="text-sm text-slate-500">確認ずみ。みんなの確認を待ってるよ…</p>`;
+  if (m.actionDone) inner += `<p class="text-sm text-slate-500">確認ずみ。みんなの確認を待ってるよ…</p>` + myInfoHTML(m);
   else if (m.role === "wolf") {
     const mates = arr.filter(p => p.role === "wolf" && p.id !== myId).map(p => esc(p.name));
     inner += mates.length
@@ -615,8 +632,7 @@ function discussPanelHTML(ph) {
     <p class="text-sm text-slate-500 mb-1">ボイチャで話し合ってね。タイマーは警告だけ、自動では進まないよ。</p>
     ${breakdownHTML()}
     <p class="text-sm mb-3">あなたの役職：<b>${m && (m.shownRole || m.role) ? ROLES[m.shownRole || m.role].icon + " " + ROLES[m.shownRole || m.role].name + "（場：" + ROLES[m.shownDiscard || m.discard].name + "）" : "？"}</b></p>
-    ${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.djAutoName ? `<p class="text-sm mb-3">🎧 時間切れで自動で <b>${esc(m.djAutoName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>` : ""}
-    ${m && m.seerResult ? `<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}
+    ${myInfoHTML(m)}
     ${m && m.ready ? `<p class="font-bold text-emerald-600">✅ 話し終わり登録ずみ。みんなを待ってるよ…</p>`
       : `<button id="btnReady" class="w-full bg-emerald-600 text-white font-bold rounded-xl py-3 card-btn">話し終わった！</button>`}
     ${isHost() ? `<button id="btnForceNext" class="w-full mt-2 bg-white border-2 border-slate-300 text-slate-600 font-bold rounded-xl py-2 card-btn">ホスト：全員を待たずに次へ</button>` : ""}
@@ -632,7 +648,6 @@ function afternoonPanelHTML() {
   const policeDone = !policePlayer || !!policePlayer.actionDone;
   if (m.actionDone) {
     inner += `<p class="text-sm text-slate-500">アクション済み。みんなを待ってるよ…</p>`;
-    if (m.role === "keisatsu" && m.policeResult) inner += `<p class="text-sm mt-2">調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ</p>`;
   } else if (m.role === "keisatsu") {
     inner += `<p class="text-sm font-bold mb-2">調べたい人を選んでね。その人が「選ばなかった方（場のカード）」が見えるよ</p><div class="grid grid-cols-2 gap-2">${arr.filter(p=>p.id!==myId).map(p=>`<button data-police-target="${p.id}" class="border-2 border-blue-300 bg-blue-50 rounded-xl py-2 font-bold card-btn">${esc(p.name)}</button>`).join("")}</div>
       <p class="text-xs text-rose-600 mt-2 font-bold">⚠️ もし選ばなかった方がギャングのボスだったら、その場で人狼チームの勝ちになっちゃうよ</p>`;
@@ -647,6 +662,7 @@ function afternoonPanelHTML() {
   } else {
     inner += `<p class="text-sm mb-3">あなたに昼過ぎのアクションはないよ。警察とDJが動いているみたい…</p><button id="btnAftOk" class="w-full bg-indigo-600 text-white font-bold rounded-xl py-3 card-btn">確認した</button>`;
   }
+  inner += myInfoHTML(m);
   if (isHost()) inner += `<button id="btnForceNext" class="w-full mt-3 bg-white border-2 border-slate-300 text-slate-500 font-bold rounded-xl py-2 card-btn">ホスト：次へ進める</button>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">${inner}</div>`;
 }
@@ -654,9 +670,9 @@ function afternoonPanelHTML() {
 // ---- 投票 ----
 function votePanelHTML() {
   const m = me(); const arr = playersArr();
-  if (m && m.vote) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg">🗳️ 投票済み</p>${m && m.seerResult ? `<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.djAutoName ? `<p class="text-sm mb-3">🎧 時間切れで自動で <b>${esc(m.djAutoName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500">全員が投票したら結果発表だよ。タイマーは警告だけだよ。</p></div>`;
+  if (m && m.vote) return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg">🗳️ 投票済み</p>${myInfoHTML(m)}<p class="text-sm text-slate-500">全員が投票したら結果発表だよ。タイマーは警告だけだよ。</p></div>`;
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in"><p class="font-black text-lg mb-1">🗳️ 誰を追放する？</p>
-    ${m && m.seerResult ? `<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.policeResult ? `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>` : ""}${m && m.djAutoName ? `<p class="text-sm mb-3">🎧 時間切れで自動で <b>${esc(m.djAutoName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>` : ""}<p class="text-sm text-slate-500 mb-3">人狼だと思う人に1票。自分にも投票できるよ。</p>
+    ${myInfoHTML(m)}<p class="text-sm text-slate-500 mb-3">人狼だと思う人に1票。自分にも投票できるよ。</p>
     <div class="grid grid-cols-2 gap-2">${arr.map(p=>`<button data-vote="${p.id}" class="border-2 border-rose-300 bg-rose-50 rounded-xl py-3 font-bold card-btn">${esc(p.name)}${p.id===myId?"（自分）":""}</button>`).join("")}</div></div>`;
 }
 
@@ -679,6 +695,7 @@ function revealPanelHTML() {
     <p class="font-bold text-sm text-slate-500 mt-3">得票数</p>
     ${countsHtml}
     <div class="mt-4 mb-3">${exiledHtml}</div>
+    ${myInfoHTML(me())}
     <p class="text-sm text-center text-slate-500">このあと最終結果だよ…</p>
     ${isHost() ? `<button id="btnForceNext" class="w-full mt-3 bg-indigo-600 text-white font-bold rounded-xl py-2 card-btn">ホスト：最終結果へ進める</button>` : ""}
   </div>`;
@@ -707,6 +724,7 @@ function resultPanelHTML() {
   }).join("");
   const votesHtml = arr.map(p => `<div class="text-sm border-b border-slate-100 py-1">${esc(p.name)} → <b>${esc(nameOf(p.vote))}</b></div>`).join("");
   if (!done) return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
+    ${myInfoHTML(me())}
     <p class="text-2xl font-black text-center mb-1">🎭 みんなの正体は…？</p>
     <p class="text-sm text-center text-slate-500 mb-3">1人ずつ公開していくよ（追放された人は最後）</p>
     <p class="font-bold text-sm text-slate-500">みんなの正体</p>${rolesHtml}
@@ -718,6 +736,7 @@ function resultPanelHTML() {
       ${winnerNames ? `<p class="text-lg font-black text-center text-amber-600 mb-1">👑 勝者：${winnerNames}</p>` : ""}
       <p class="text-sm text-center text-slate-600 mb-3">${esc(r.reason)}</p>
     </div>
+    ${myInfoHTML(me())}
     <p class="font-bold text-sm text-slate-500">みんなの正体</p>${rolesHtml}
     <p class="font-bold text-sm text-slate-500 mt-3">投票の内訳</p>${votesHtml}
     ${isHost() ? `<button id="btnAgain" class="w-full mt-4 bg-indigo-600 text-white font-black rounded-xl py-3 card-btn">🔁 設定に戻ってもう1ゲーム</button>` : `<p class="text-center text-slate-500 font-bold mt-4">ホストが次のゲームを始めるのを待ってるよ</p>`}
@@ -828,7 +847,7 @@ async function startGame() {
     updates[`players/${p.id}/policeCardIdx`] = null;
     updates[`players/${p.id}/policeResult`] = null;
     updates[`players/${p.id}/swappedByDj`] = false;
-    updates[`players/${p.id}/djAutoName`] = null;
+    updates[`players/${p.id}/djAutoName`] = null; updates[`players/${p.id}/djSwapName`] = null;
   });
   await roomRef.update(updates);
   logMsg("🎮 ゲームスタート！ 2枚から役職を選んでね");
@@ -861,7 +880,7 @@ async function djAction(targetId) {
   if ((roomData.aftStep || 1) < 2) return;
   const t = arr.find(p => p.id === targetId); if (!t) return;
   await roomRef.child(`players/${targetId}`).update({ role: t.discard, discard: t.role, swappedByDj: true });
-  await roomRef.child(`players/${myId}`).update({ actionDone: true });
+  await roomRef.child(`players/${myId}`).update({ actionDone: true, djSwapName: t.name });
 }
 async function resetToLobby() {
   const arr = playersArr();
@@ -871,7 +890,7 @@ async function resetToLobby() {
     updates[`players/${p.id}/role`] = null; updates[`players/${p.id}/discard`] = null;
     updates[`players/${p.id}/shownRole`] = null; updates[`players/${p.id}/shownDiscard`] = null;
     updates[`players/${p.id}/ready`] = false; updates[`players/${p.id}/actionDone`] = false;
-    updates[`players/${p.id}/vote`] = null; updates[`players/${p.id}/swappedByDj`] = false; updates[`players/${p.id}/djAutoName`] = null;
+    updates[`players/${p.id}/vote`] = null; updates[`players/${p.id}/swappedByDj`] = false; updates[`players/${p.id}/djAutoName`] = null; updates[`players/${p.id}/djSwapName`] = null;
   });
   await roomRef.update(updates);
   logMsg("🔁 設定に戻ったよ");
@@ -931,7 +950,7 @@ async function hostAdvance(force = false) {
         advancing = true;
         try {
           if (t) await roomRef.child(`players/${t.id}`).update({ role: t.discard, discard: t.role, swappedByDj: true });
-          await roomRef.child(`players/${djP.id}`).update(t ? { actionDone: true, djAutoName: t.name } : { actionDone: true });
+          await roomRef.child(`players/${djP.id}`).update(t ? { actionDone: true, djAutoName: t.name, djSwapName: t.name } : { actionDone: true });
         } finally { advancing = false; }
       }
       next = "evening";
