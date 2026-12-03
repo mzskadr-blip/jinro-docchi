@@ -136,8 +136,8 @@ function defaultSettings() {
     preset: "normal",
     mode: "normal",
     wolfMode: "random",
-    pickMin: 8, pickMax: 8,
-    pool: { uragiri: "random", gang: "random", uranai: "random", keisatsu: "random", dj: "random", mokugeki: "random", obake: "random", rapper: "random" },
+    pickMin: 4, pickMax: 4,
+    pool: { uragiri: "random", gang: "out", uranai: "random", keisatsu: "random", dj: "random", mokugeki: "out", obake: "must", rapper: "out" },
     counts: { wolf: 1, uragiri: 1, gang: 0, uranai: 1, keisatsu: 1, dj: 1, mokugeki: 0, obake: 1, rapper: 0 },
     rapperWin: true, witnessTrap: true, gangTrap: true,
     daySec: 180, eveningSec: 180, voteSec: 60,
@@ -474,7 +474,7 @@ function randomInfo() {
     const need = sh === null ? 1 : sh; // 市民の最低（または指定）枚数
     const avail = slots - w - must.length - need;
     const [plo, phi] = pickRangeFor(rk.length, avail);
-    for (let pk = plo; pk <= phi; pk++) cases.push({ wolf: w, picks: pk, shimin: slots - w - must.length - pk, valid: avail >= 0 });
+    for (let pk = plo; pk <= phi; pk++) cases.push({ wolf: w, picks: pk, shimin: Math.max(0, slots - w - must.length - pk), valid: avail >= 0 });
   }
   const rng = (f) => { const v = cases.map(f); return { min: Math.min(...v), max: Math.max(...v) }; };
   const shR = rng(c => c.shimin);
