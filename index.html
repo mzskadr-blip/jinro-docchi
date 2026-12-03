@@ -451,7 +451,9 @@ function myInfoHTML(m) {
     lines.push(`<p class="text-sm mb-3">🐺 仲間の人狼：<b>${mates.length ? mates.join("、") : "いないよ（あなたが唯一の人狼だよ）"}</b>（あなただけが見えるよ）</p>`);
   }
   if (m.seerResult) lines.push(`<p class="text-sm mb-3">🔮 占い結果：<b>${esc(m.seerTargetName)} さんは ${ROLES[m.seerResult].icon} ${ROLES[m.seerResult].name}</b> だったよ（あなただけが見えるよ）</p>`);
-  if (m.policeResult) lines.push(`<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>`);
+  if (m.policeResult) lines.push(m.policeAutoName
+    ? `<p class="text-sm mb-3">🚓 自動調査：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（時間切れやスキップで自動で調べたよ。あなただけが見えるよ）</p>`
+    : `<p class="text-sm mb-3">🚓 調査結果：<b>${esc(m.policeTargetName)} さんが選ばなかった方は ${ROLES[m.policeResult].icon} ${ROLES[m.policeResult].name}</b> だったよ（あなただけが見えるよ）</p>`);
   if (m.djAutoName) lines.push(`<p class="text-sm mb-3">🎧 時間切れで自動で <b>${esc(m.djAutoName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>`);
   else if (m.djSwapName) lines.push(`<p class="text-sm mb-3">🎧 <b>${esc(m.djSwapName)} さんの役職を入れ替えたよ</b>（あなただけが見えるよ）</p>`);
   return lines.join("");
@@ -583,7 +585,7 @@ function lobbyPanelHTML() {
     <div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span></span><span class="text-sm font-black">自動 ${Math.max(d.shimin,0)}枚</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">${ROLES.shimin.desc}</div></div>`}
     <div class="mt-2">${toggle("rapperWin","🎤 ラッパー特殊勝利（DJが投票したら勝ち）")}${toggle("witnessTrap","👀 目撃者の罠（人狼が投票したら人狼勝ち）")}${toggle("gangTrap","🕶️ ギャングの罠（警察に調べられたら人狼勝ち）")}</div>
     <div class="mt-2 border-t border-slate-100 pt-2">${timeInput("daySec","☀️ 昼の議論")}${timeInput("eveningSec","🌇 夕方の議論")}${timeInput("voteSec","🗳️ 投票")}</div>
-    <div class="mt-2 border-t border-slate-100 pt-2">${secInput("dawnSec","🌅 明け方の確認・占い")}${secInput("policeSec","🚓 警察の調査")}${secInput("djSec","🎧 DJの操作")}<p class="text-xs text-slate-500 mt-1">アクションの制限時間だよ。カウントダウンが画面に出るよ。警察は時間切れになると調査なしでDJの時間に進むよ。</p></div>
+    <div class="mt-2 border-t border-slate-100 pt-2">${secInput("dawnSec","🌅 明け方の確認・占い")}${secInput("policeSec","🚓 警察の調査")}${secInput("djSec","🎧 DJの操作")}<p class="text-xs text-slate-500 mt-1">アクションの制限時間だよ。カウントダウンが画面に出るよ。警察は時間切れやスキップで飛ばされると、自動でランダムに1人を調べてから進むよ（ギャングを引いたら罠が発動するよ）。</p></div>
     ${!d.ok ? `<p class="text-sm text-rose-600 font-bold mt-2">${d.n<3?"3人以上でスタートできるよ":(s.mode||"normal")==="random"?"人数に対して役職が多すぎるよ":(s.counts.wolf||0)<1?"人狼を1枚以上入れてね":"役職が多すぎるよ（市民がマイナスになってる）"}</p>` : ""}
     ${host ? `<button id="btnStart" ${d.ok?"":"disabled"} class="w-full mt-3 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 text-white font-black rounded-xl py-3 text-lg card-btn">🎮 ゲームスタート</button>`
            : `<p class="text-center text-slate-500 font-bold mt-3">ホストのスタート待ち…</p>`}
@@ -845,7 +847,7 @@ async function startGame() {
     updates[`players/${p.id}/policeTarget`] = null;
     updates[`players/${p.id}/policeTargetName`] = null;
     updates[`players/${p.id}/policeCardIdx`] = null;
-    updates[`players/${p.id}/policeResult`] = null;
+    updates[`players/${p.id}/policeResult`] = null; updates[`players/${p.id}/policeAutoName`] = null;
     updates[`players/${p.id}/swappedByDj`] = false;
     updates[`players/${p.id}/djAutoName`] = null; updates[`players/${p.id}/djSwapName`] = null;
   });
@@ -872,6 +874,14 @@ async function policeAction(targetId) {
     logMsg("🕶️ 罠発動！警察がギャングのボスを調べてしまった");
   }
 }
+async function autoPoliceInvestigation(arr, pp) {
+  const targets = arr.filter(p => p.id !== pp.id && p.discard);
+  const t = targets[Math.floor(Math.random() * targets.length)];
+  if (!t) return null;
+  await roomRef.child(`players/${pp.id}`).update({ policeTarget: t.id, policeTargetName: t.name, policeResult: t.discard, policeAutoName: t.name, actionDone: true });
+  return t.discard;
+}
+const GANG_TRAP_RESULT = { winner: "wolf", reason: "🚓 警察がギャングのボスのカードを調べちゃった！罠にかかって人狼チームの勝ち", exiledId: null };
 async function djAction(targetId) {
   if (targetId === myId) return;
   const arr = playersArr();
@@ -930,15 +940,39 @@ async function hostAdvance(force = false) {
   else if (ph === "day" && (force || all(p => p.ready))) next = "afternoon";
   else if (ph === "afternoon") {
     const step = roomData.aftStep || 1;
-    if (force) { if (step === 1) logMsg("🚓 警察が動いたかも？"); next = "evening"; }
+    if (force) {
+      if (step === 1) {
+        logMsg("🚓 警察が動いたかも？");
+        const pp = arr.find(p => p.role === "keisatsu");
+        if (pp && !pp.policeResult) {
+          advancing = true;
+          try {
+            const card = await autoPoliceInvestigation(arr, pp);
+            if (card === "gang" && roomData.settings.gangTrap) {
+              await roomRef.update({ phase: "result", phaseStartedAt: Date.now(), result: GANG_TRAP_RESULT });
+              logMsg("🕶️ 罠発動！警察がギャングのボスを調べてしまった");
+              return;
+            }
+          } finally { advancing = false; }
+        }
+      }
+      next = "evening";
+    }
     else if (step === 1 && elapsed >= policeMs) {
       advancing = true;
       try {
-        const upd = { aftStep: 2, aftStepAt: Date.now() };
         const pp = arr.find(p => p.role === "keisatsu");
-        if (pp && !pp.actionDone) upd[`players/${pp.id}/actionDone`] = true;
-        await roomRef.update(upd);
-        logMsg("🚓 警察が動いたかも？");
+        let trapped = false;
+        if (pp && !pp.policeResult) trapped = (await autoPoliceInvestigation(arr, pp)) === "gang" && !!roomData.settings.gangTrap;
+        if (trapped) {
+          await roomRef.update({ phase: "result", phaseStartedAt: Date.now(), result: GANG_TRAP_RESULT });
+          logMsg("🕶️ 罠発動！警察がギャングのボスを調べてしまった");
+        } else {
+          const upd = { aftStep: 2, aftStepAt: Date.now() };
+          if (pp && !pp.actionDone) upd[`players/${pp.id}/actionDone`] = true;
+          await roomRef.update(upd);
+          logMsg("🚓 警察が動いたかも？");
+        }
       } finally { advancing = false; }
       return;
     }
