@@ -231,10 +231,26 @@ const urlRoom = new URLSearchParams(location.search).get("room");
 if (urlRoom && /^\d{4}$/.test(urlRoom)) $("joinCode").value = urlRoom;
 const savedName = localStorage.getItem("jinro_name");
 if (savedName) $("nickname").value = savedName;
+// 再接続：保存された部屋に自分の参加記録が残っていれば、自動でその部屋に戻る
+(async () => {
+  if (urlRoom) return; // 招待リンクが付いている時はそちらを優先
+  const savedRoom = localStorage.getItem("jinro_room");
+  if (!savedRoom || !/^\d{4}$/.test(savedRoom)) return;
+  try {
+    const snap = await db.ref("jinroRooms/" + savedRoom + "/players/" + myId).once("value");
+    if (snap.exists()) {
+      myName = (snap.val() && snap.val().name) || savedName || "ゲスト";
+      enterRoom(savedRoom);
+    } else {
+      localStorage.removeItem("jinro_room");
+    }
+  } catch (e) { /* ignore */ }
+})();
 // ================= 部屋 =================
 function enterRoom(code) {
   roomId = code;
   localStorage.setItem("jinro_name", myName);
+  localStorage.setItem("jinro_room", code);
   roomRef = db.ref("jinroRooms/" + code);
   $("lobby").classList.add("hidden");
   $("room").classList.remove("hidden");
@@ -256,6 +272,7 @@ function startWatchdog() {
 }
 function stopWatchdog() { if (watchdogInt) { clearInterval(watchdogInt); watchdogInt = null; } }
 function backToLobby(msg) {
+  localStorage.removeItem("jinro_room");
   stopWatchdog();
   if (roomRef) roomRef.off();
   roomRef = null; roomData = null; roomId = null;
