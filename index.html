@@ -136,6 +136,7 @@ function defaultSettings() {
     preset: "normal",
     mode: "normal",
     wolfMode: "random",
+    pickMin: 8, pickMax: 8,
     pool: { uragiri: "random", gang: "random", uranai: "random", keisatsu: "random", dj: "random", mokugeki: "random", obake: "random", rapper: "random" },
     counts: { wolf: 1, uragiri: 1, gang: 0, uranai: 1, keisatsu: 1, dj: 1, mokugeki: 0, obake: 1, rapper: 0 },
     rapperWin: true, witnessTrap: true, gangTrap: true,
@@ -459,15 +460,23 @@ function wolfOptions() {
   const wm = roomData.settings.wolfMode || "random";
   return wm === "1" ? [1] : wm === "2" ? [2] : [1, 2];
 }
+function pickRangeFor(rkLen, avail) {
+  const s = roomData.settings;
+  const pMin = s.pickMin === undefined ? 8 : Math.max(0, s.pickMin | 0);
+  const pMax = s.pickMax === undefined ? 8 : Math.max(0, s.pickMax | 0);
+  const phi = Math.max(0, Math.min(rkLen, pMax, avail));
+  const plo = Math.max(0, Math.min(pMin, phi));
+  return [plo, phi];
+}
 function randomInfo() {
   const n = playersArr().length, slots = n * 2;
   const must = mustKeys(), rk = randKeys(), shOpts = shiminOptions();
   const cases = [];
   for (const w of wolfOptions()) for (const sh of (shOpts || [null])) {
     const need = sh === null ? 1 : sh; // 市民の最低（または指定）枚数
-    const picks = Math.max(0, Math.min(rk.length, slots - w - must.length - need));
-    const shimin = slots - w - must.length - picks;
-    cases.push({ wolf: w, picks, shimin, valid: slots - w - must.length - need >= 0 });
+    const avail = slots - w - must.length - need;
+    const [plo, phi] = pickRangeFor(rk.length, avail);
+    for (let pk = plo; pk <= phi; pk++) cases.push({ wolf: w, picks: pk, shimin: slots - w - must.length - pk, valid: avail >= 0 });
   }
   const rng = (f) => { const v = cases.map(f); return { min: Math.min(...v), max: Math.max(...v) }; };
   const shR = rng(c => c.shimin);
@@ -508,11 +517,12 @@ function poolRowHTML(k, host) {
   return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">${roleImg(k, "w-6 h-6 rounded-md inline-block align-[-5px]")} ${r.name} <span class="text-xs text-slate-400">${r.team}</span></span>${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${r.job}</div></div>`;
 }
 function shiminRandRowHTML(s, host, n) {
-  const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span> <span class="text-xs text-slate-500">（残り枚数）</span></span>`;
-  if (n > 5) return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">残り全部（最低1枚）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div></div>`;
+  const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span> <span class="text-xs text-slate-500">（残り・自動で反映）</span></span>`;
+  const ri = randomInfo();
+  if (n > 5) return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">${rangeText(ri.shR)}（自動）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（最低1枚）。上の設定に合わせて自動で変わるよ。</div></div>`;
   const btns = host ? `<span class="flex gap-1">${[["1","1枚"],["2","2枚"],["rand","ランダム（1〜2）"]].map(([v,label])=>`<button data-shiminrand="${v}" class="rounded-full border-2 px-2 h-8 font-bold text-xs ${(s.shiminRand||"rand")===v?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300 text-slate-400"}">${label}</button>`).join("")}</span>`
                     : `<span class="text-sm font-black">${{ "1": "最低1枚", "2": "最低2枚", "rand": "最低1〜2枚" }[s.shiminRand || "rand"]}</span>`;
-  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">市民は残りの枚数になるよ。ボタンは最低入る枚数で、候補が少ないと3枚以上になることもあるよ（正確な枚数は内訳にも出ないよ）</div></div>`;
+  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}${btns}</div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（今の設定だと ${rangeText(ri.shR)}・自動で反映）。ボタンは最低入る枚数だよ（正確な枚数は内訳にも出ないよ）</div></div>`;
 }
 function lobbyPanelHTML() {
   const s = roomData.settings, d = deckInfo(), host = isHost();
@@ -526,17 +536,34 @@ function lobbyPanelHTML() {
   const toggle = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><input type="checkbox" data-toggle="${key}" ${s[key]?"checked":""} ${host?"":"disabled"} class="w-5 h-5 accent-indigo-600"></label>`;
   const timeInput = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><span><input type="number" data-time="${key}" value="${Math.round(s[key]/60*10)/10}" min="0" step="0.5" ${host?"":"disabled"} class="w-20 border-2 border-slate-200 rounded-lg px-2 py-1 text-right"> 分</span></label>`;
   const secInput = (key, label) => `<label class="flex items-center justify-between py-1 text-sm font-bold"><span>${label}</span><span><input type="number" data-sec="${key}" value="${s[key] === undefined ? 10 : s[key]}" min="0" step="5" ${host?"":"disabled"} class="w-20 border-2 border-slate-200 rounded-lg px-2 py-1 text-right"> 秒</span></label>`;
+  const mustKs = POOL_KEYS.filter(k => poolState(k) === "must");
+  const randKs = POOL_KEYS.filter(k => poolState(k) === "random");
+  const outKs = POOL_KEYS.filter(k => poolState(k) === "out");
+  const groupRows = (ks) => ks.length ? ks.map(k => poolRowHTML(k, host)).join("") : `<p class="text-xs text-slate-400 py-1">なし</p>`;
+  const pickRangeHTML = (s, host, rkLen) => {
+    const pv = s.pickMin === undefined ? 8 : s.pickMin, qv = s.pickMax === undefined ? 8 : s.pickMax;
+    return host ? `<span class="flex items-center gap-1"><input type="number" data-pick="min" value="${pv}" min="0" max="8" class="w-14 border-2 border-slate-200 rounded-lg px-2 py-1 text-right font-bold"> <span class="font-bold">〜</span> <input type="number" data-pick="max" value="${qv}" min="0" max="8" class="w-14 border-2 border-slate-200 rounded-lg px-2 py-1 text-right font-bold"> <span class="font-bold">枚</span></span>`
+                : `<span class="font-black">${pv}〜${qv}枚</span>`;
+  };
   return `<div class="bg-white rounded-2xl shadow p-4 fade-in">
     <p class="font-black text-lg mb-1">⚙️ ゲーム設定 ${host ? "（ホストが変更できるよ）" : "（ホストが設定中…）"}</p>
     <p class="text-sm text-slate-500 mb-2">参加者 ${d.n}人 ／ カード合計 ${d.n*2}枚（1人2枚）${(s.mode||"normal")==="random" ? "／ 🎲ランダムモード：人狼は確定、他の役職は「必ず／ランダム／入れない」" : `／ 市民は自動で <b>${Math.max(d.shimin,0)}枚</b>`}</p>
     ${host ? `<div class="flex gap-2 mb-2">${[["normal","いつもの"],["random","🎲 ランダム（完全カスタム）"]].map(([md,label])=>`<button data-mode="${md}" class="flex-1 rounded-xl border-2 py-2 font-bold ${(s.mode||"normal")===md?"bg-emerald-600 text-white border-emerald-600":"bg-white border-slate-300"}">${label}</button>`).join("")}</div>` : `<p class="text-sm font-bold mb-2">モード：${(s.mode||"normal")==="random"?"🎲 ランダム（完全カスタム）":"いつもの"}</p>`}
     ${(s.mode||"normal")==="random" ? `
+    <p class="text-sm font-bold mt-2 mb-1">🐺 人狼グループ</p>
     <div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">🐺 人狼の枚数</span>
     ${host ? `<span class="flex gap-1">${[["random","1〜2ランダム"],["1","1枚"],["2","2枚"]].map(([wm,label])=>`<button data-wolfmode="${wm}" class="rounded-full border-2 px-3 h-8 font-bold text-sm ${(s.wolfMode||"random")===wm?"bg-indigo-600 text-white border-indigo-600":"bg-white border-slate-300"}">${label}</button>`).join("")}</span>` : `<span class="font-black">${(s.wolfMode||"random")==="random"?"1〜2枚ランダム":(s.wolfMode)+"枚"}</span>`}</div>
     <div class="text-xs text-slate-500">人狼は確定で入るよ。枚数をランダムにも固定にもできるよ。</div></div>
-    <p class="text-sm font-bold mt-2 mb-1">🎲 役職の入り方（必ず入る／ランダムで入るかも／入れない）</p>
-    ${POOL_KEYS.map(k => poolRowHTML(k, host)).join("")}
-    ${shiminRandRowHTML(s, host, d.n)}`
+    <p class="text-sm font-bold mt-2 mb-1">✅ 必ずグループ（全員入る）</p>
+    ${groupRows(mustKs)}
+    <p class="text-sm font-bold mt-2 mb-1">🎲 ランダムグループ</p>
+    ${groupRows(randKs)}
+    <div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between"><span class="text-sm font-bold">🎯 このなかから</span>${pickRangeHTML(s, host, randKs.length)}</div><div class="text-xs text-slate-500">ランダムグループの中から、毎ゲームこの枚数だけ選ばれるよ。</div></div>
+    <div class="border-t-4 border-double border-slate-300 mt-2 pt-1">
+    ${shiminRandRowHTML(s, host, d.n)}
+    </div>
+    <p class="text-sm font-bold mt-2 mb-1">🚫 入れないグループ</p>
+    ${groupRows(outKs)}`
     : `
     ${host ? `<div class="flex gap-2 mb-2">${["easy","normal","full"].map(p=>`<button data-preset="${p}" class="flex-1 rounded-xl border-2 py-2 font-bold ${s.preset===p?"bg-indigo-600 text-white border-indigo-600":"bg-white border-slate-300"}">${{easy:"かんたん",normal:"ふつう",full:"フル"}[p]}</button>`).join("")}</div>` : ""}
     ${ROLE_KEYS.filter(k=>k!=="shimin").map(countRow).join("")}
@@ -735,6 +762,10 @@ function bindPanel(ph) {
     const sec = Math.max(0, Math.round(Number(inp.value) || 0));
     roomRef.child("settings").update({ [inp.dataset.sec]: sec });
   }));
+  panel.querySelectorAll("[data-pick]").forEach(inp => inp.addEventListener("change", () => {
+    const v = Math.max(0, Math.min(8, Math.round(Number(inp.value) || 0)));
+    roomRef.child("settings").update({ [inp.dataset.pick === "min" ? "pickMin" : "pickMax"]: v });
+  }));
   const start = $("btnStart"); if (start) start.addEventListener("click", startGame);
   panel.querySelectorAll("[data-choose]").forEach(b => b.addEventListener("click", () => chooseRole(b.dataset.choose)));
   const dawnOk = $("btnDawnOk"); if (dawnOk) dawnOk.addEventListener("click", () => roomRef.child(`players/${myId}`).update({ actionDone: true }));
@@ -767,7 +798,9 @@ async function startGame() {
     const rk = shuffle(randKeys().slice());
     const shOpts = shiminOptions();
     const need = shOpts ? shOpts[Math.floor(Math.random() * shOpts.length)] : 1;
-    const picks = rk.slice(0, Math.max(0, Math.min(rk.length, slots - wolfN - must.length - need)));
+    const [plo, phi] = pickRangeFor(rk.length, slots - wolfN - must.length - need);
+    const pickN = plo + Math.floor(Math.random() * (phi - plo + 1));
+    const picks = rk.slice(0, pickN);
     const shiminN = slots - wolfN - must.length - picks.length;
     for (let i = 0; i < wolfN; i++) deck.push("wolf");
     deck.push(...must, ...picks);
