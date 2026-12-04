@@ -471,7 +471,7 @@ function poolKeys() { return POOL_KEYS.filter(k => poolState(k) !== "out"); }
 function mustKeys() { return POOL_KEYS.filter(k => poolState(k) === "must"); }
 function randKeys() { return POOL_KEYS.filter(k => poolState(k) === "random"); }
 function shiminOptions() {
-  return null; // 市民は残り全部（最低1枚）。枚数の選択は廃止し、人数と役職で自動で決まる
+  return null; // 市民は残り全部（0枚もありうる）。枚数の選択は廃止し、人数と役職で自動で決まる
 }
 function wolfOptions() {
   const wm = roomData.settings.wolfMode || "random";
@@ -490,7 +490,7 @@ function randomInfo() {
   const must = mustKeys(), rk = randKeys(), shOpts = shiminOptions();
   const cases = [];
   for (const w of wolfOptions()) for (const sh of (shOpts || [null])) {
-    const need = sh === null ? 1 : sh; // 市民の最低（または指定）枚数
+    const need = 0; // 市民は純粋に残り全部（0枚のこともある）
     const avail = slots - w - must.length - need;
     const [plo, phi] = pickRangeFor(rk.length, avail);
     for (let pk = plo; pk <= phi; pk++) cases.push({ wolf: w, picks: pk, shimin: Math.max(0, slots - w - must.length - pk), valid: avail >= 0 });
@@ -536,7 +536,7 @@ function poolRowHTML(k, host) {
 function shiminRandRowHTML(s, host, n) {
   const head = `<span class="text-sm font-bold">${roleImg("shimin", "w-6 h-6 rounded-md inline-block align-[-5px]")} ${ROLES.shimin.name} <span class="text-xs text-slate-400">${ROLES.shimin.team}</span> <span class="text-xs text-slate-500">（残り・自動で反映）</span></span>`;
   const ri = randomInfo();
-  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">${rangeText(ri.shR)}（自動）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（最低1枚）。人数と選んだ役職の枚数で自動で変わるよ（正確な枚数は内訳にも出ないよ）</div></div>`;
+  return `<div class="py-1 border-b border-slate-100"><div class="flex items-center justify-between">${head}<span class="text-sm font-black">${rangeText(ri.shR)}（自動）</span></div><div class="text-xs font-bold text-indigo-700 mt-0.5">🛠️ 仕事：${ROLES.shimin.job}</div><div class="text-xs text-slate-500">残りは全部市民になるよ（0枚のこともあるよ）。人数と選んだ役職の枚数で自動で変わるよ（正確な枚数は内訳にも出ないよ）</div></div>`;
 }
 function lobbyPanelHTML() {
   const s = roomData.settings, d = deckInfo(), host = isHost();
@@ -814,7 +814,7 @@ async function startGame() {
     const must = mustKeys();
     const rk = shuffle(randKeys().slice());
     const shOpts = shiminOptions();
-    const need = shOpts ? shOpts[Math.floor(Math.random() * shOpts.length)] : 1;
+    const need = 0;
     const [plo, phi] = pickRangeFor(rk.length, slots - wolfN - must.length - need);
     const pickN = plo + Math.floor(Math.random() * (phi - plo + 1));
     const picks = rk.slice(0, pickN);
